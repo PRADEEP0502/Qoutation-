@@ -1,0 +1,77 @@
+# Render Blueprint: backend (Spring Boot) + AI service (FastAPI). Frontend goes to Vercel, database is Neon, files go to Cloudflare R2.
+# Values marked "sync: false" are secrets/settings you type into the Render dashboard; none of them belong in git.
+services:
+  - type: web
+    name: jpm-ai-service
+    runtime: docker
+    plan: free
+    region: ohio # same region family as the Neon project (us-east-2)
+    rootDir: ai-service
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: INTERNAL_TOKEN # shared secret; the backend copies it (see below). /v1/* rejects calls without it.
+        generateValue: true
+      - key: AI_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.1-flash-lite
+      - key: OCR_ENGINE
+        value: none # the vision model reads the page; skipping Tesseract saves memory on a small instance
+
+  - type: web
+    name: jpm-backend
+    runtime: docker
+    plan: free
+    region: ohio
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: JAVA_TOOL_OPTIONS # keep the JVM inside a 512 MB instance
+        value: "-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -Xss512k -XX:TieredStopAtLevel=1"
+      # Neon: run `python backend/scripts/neon_env.py` locally and copy these six values from backend/.env.neon (without the quotes)
+      - key: DB_URL
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: SPRING_FLYWAY_URL
+        sync: false
+      - key: SPRING_FLYWAY_USER
+        sync: false
+      - key: SPRING_FLYWAY_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_USERNAME
+        sync: false
+      - key: ADMIN_PASSWORD # at least 10 characters; use a new strong one, not the local dev password
+        sync: false
+      - key: AI_SERVICE_URL # the AI service's https://... address, known after it is created
+        sync: false
+      - key: AI_INTERNAL_TOKEN
+        fromService:
+          type: web
+          name: jpm-ai-service
+          envVarKey: INTERNAL_TOKEN
+      - key: AI_MAX_PAGES_PER_DAY
+        value: "300"
+      - key: CORS_ORIGINS # the Vercel address of the frontend, e.g. https://your-app.vercel.app (no trailing slash)
+        sync: false
+      # Cloudflare R2. Render's free disk is wiped on every restart, so uploads must go to object storage.
+      - key: STORAGE_TYPE
+        value: s3
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY
+        sync: false
+      - key: S3_SECRET_KEY
+        sync: false
