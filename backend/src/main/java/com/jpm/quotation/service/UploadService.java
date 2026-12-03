@@ -1,0 +1,105 @@
+package com.jpm.quotation.service;
+
+import com.jpm.quotation.config.AppProperties;
+import com.jpm.quotation.entity.ProcessingJob;
+import com.jpm.quotation.entity.QuotationBook;
+import com.jpm.quotation.entity.UploadedDocument;
+import com.jpm.quotation.exception.ApiException;
+import com.jpm.quotation.integration.FileStorage;
+import com.jpm.quotation.repository.Repos.BookRepository;
+import com.jpm.quotation.repository.Repos.DocumentRepository;
+import com.jpm.quotation.repository.Repos.JobRepository;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.Locale;
+
+@Service
+public class UploadService {
+    public record JobCreated(Long documentId, Long jobId, String status) {}
+    public record JobQueued(Long jobId) {}
+
+    private final BookRepository books;
+    private final DocumentRepository docs;
+    private final JobRepository jobs;
+    private final FileStorage storage;
+    private final AppProperties props;
+    private final ApplicationEventPublisher events;
+    private final AuditService audit;
+
+    public UploadService(BookRepository books, DocumentRepository docs, JobRepository jobs, FileStorage storage,
+                         AppProperties props, ApplicationEventPublisher events, AuditService audit) {
+        this.books = books; this.docs = docs; this.jobs = jobs; this.storage = storage; this.props = props;
+        this.events = events; this.audit = audit;
+    }
+
+    /** Validates, stores the ORIGINAL file, creates a processing job; processing starts after commit. */
+    @Transactional
+    public JobCreated upload(Long bookId, MultipartFile file, String source) throws IOException {
+        QuotationBook book = books.findById(bookId).orElseThrow(() -> ApiException.notFound("Book"));
+        if ("ARCHIVED".equals(book.getStatus())) throw ApiException.bad("Book is archived.");
+        if (file == null || file.isEmpty()) throw ApiException.bad("No file received.");
+        if (file.getSize() > props.upload().maxBytes()) throw new ApiException(org.springframework.http.HttpStatus.PAYLOAD_TOO_LARGE, "File is too large.");
+
+        byte[] bytes = file.getBytes();
+        String kind = detectKind(bytes);                       // by content, not by the client-supplied type
+        String contentType = switch (kind) { case "PDF" -> "application/pdf"; default -> sniffImage(bytes); };
+        if (!props.upload().allowedTypes().contains(contentType)) throw ApiException.bad("Unsupported file type.");
+
+        String sha = HexFormat.of().formatHex(sha256(bytes));
+        var dup = docs.findByBookIdAndSha256(bookId, sha);
+        if (dup.isPresent()) {
+            throw ApiException.conflict("This file was already uploaded to this book (document #" + dup.get().getId() + ").");
+        }
+
+        UploadedDocument d = new UploadedDocument();
+        d.setBook(book);
+        d.setOriginalFilename(safeName(file.getOriginalFilename()));
+        d.setContentType(contentType);
+        d.setSizeBytes(bytes.length);
+        d.setSha256(sha);
+        d.setKind(kind);
+        d.setSource("CAMERA".equalsIgnoreCase(source) ? "CAMERA" : "BULK");
+        d.setUploadedBy(AuditService.currentUser());
+        d.setStorageKey("originals/" + book.getId() + "/" + sha + (kind.equals("PDF") ? ".pdf" : contentType.endsWith("png") ? ".png" : ".jpg"));
+        storage.put(d.getStorageKey(), bytes);
+        d = docs.save(d);
+
+        ProcessingJob job = new ProcessingJob();
+        job.setDocument(d);
+        job.setIdempotencyKey("doc-" + d.getId() + "-initial");
+        job = jobs.save(job);
+        audit.log("UPLOAD", "document", d.getId(), d.getOriginalFilename());
+        events.publishEvent(new JobQueued(job.getId()));
+        return new JobCreated(d.getId(), job.getId(), job.getStatus());
+    }
+
+    static String detectKind(byte[] b) {
+        if (b.length > 4 && b[0] == '%' && b[1] == 'P' && b[2] == 'D' && b[3] == 'F') return "PDF";
+        if (sniffImage(b) != null) return "IMAGE";
+        throw ApiException.bad("Unsupported file. Upload a PDF, JPG or PNG.");
+    }
+
+    static String sniffImage(byte[] b) {
+        if (b.length > 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) return "image/jpeg";
+        if (b.length > 8 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') return "image/png";
+        return null;
+    }
+
+    static String safeName(String n) {
+        if (n == null || n.isBlank()) return "upload";
+        String base = n.replace('\\', '/');
+        base = base.substring(base.lastIndexOf('/') + 1).replaceAll("[^A-Za-z0-9._ -]", "_");
+        return base.length() > 200 ? base.substring(base.length() - 200) : base.toLowerCase(Locale.ROOT).isEmpty() ? "upload" : base;
+    }
+
+    private static byte[] sha256(byte[] b) {
+        try { return MessageDigest.getInstance("SHA-256").digest(b); }
+        catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+    }
+}

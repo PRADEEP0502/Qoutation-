@@ -1,0 +1,12 @@
+.env
+node_modules/
+dist/
+target/
+.venv/
+__pycache__/
+.pytest_cache/
+data/
+tools/
+.neon
+.env.local
+backend/.env.neon

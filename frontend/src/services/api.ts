@@ -1,0 +1,178 @@
+/** Typed client for the Spring Boot API. The browser never talks to the AI service or Claude directly. */
+import { useEffect, useState } from 'react'
+
+export const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? ''
+
+const TOKEN_KEY = 'jpm.token'
+export const tokenStore = {
+  get: () => sessionStorage.getItem(TOKEN_KEY),
+  set: (t: string) => sessionStorage.setItem(TOKEN_KEY, t),
+  clear: () => sessionStorage.removeItem(TOKEN_KEY),
+}
+
+let onUnauthorized: () => void = () => undefined
+export const setUnauthorizedHandler = (fn: () => void) => { onUnauthorized = fn }
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public fieldErrors?: Record<string, string>) { super(message) }
+}
+
+async function raw(path: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers)
+  const t = tokenStore.get()
+  if (t) headers.set('Authorization', `Bearer ${t}`)
+  if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+  let res: Response
+  try { res = await fetch(`${API_BASE}${path}`, { ...init, headers }) }
+  catch { throw new ApiError(0, 'Cannot reach the server. Check that the backend is running.') }
+  if (res.status === 401 && !path.startsWith('/api/auth/login')) { tokenStore.clear(); onUnauthorized() }
+  if (!res.ok) {
+    let msg = `${res.status} ${res.statusText}`, fields: Record<string, string> | undefined
+    try { const b = await res.json(); msg = b.message ?? b.error ?? msg; fields = b.fieldErrors ?? b.errors } catch { /* not JSON */ }
+    throw new ApiError(res.status, msg, fields)
+  }
+  return res
+}
+
+async function json<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await raw(path, init)
+  return (res.status === 204 ? undefined : await res.json()) as T
+}
+
+const qs = (o: Record<string, string | number | boolean | null | undefined>) => {
+  const p = new URLSearchParams()
+  Object.entries(o).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') p.set(k, String(v)) })
+  const s = p.toString()
+  return s ? `?${s}` : ''
+}
+
+// ---------- types (mirror the backend DTOs) ----------
+export type Status = 'DRAFT' | 'NEEDS_REVIEW' | 'VERIFIED' | 'REJECTED'
+export interface Category { id: number; name: string; description?: string; status?: string; bookCount?: number; quotationCount?: number }
+export interface Book { id: number; categoryId: number; categoryName: string; bookNumber: string; name: string; description?: string; totalPages?: number; status: string; remarks?: string; createdAt: string }
+export interface Item { id?: number | null; lineNo?: number | null; itemName: string | null; modelNumber: string | null; brand: string | null; capacity: string | null
+  specifications: string | null; description: string | null; quantity: number | null; unit: string | null; unitRate: number | null; amount: number | null }
+export interface FieldMetaEntry { confidence?: string; needsReview?: boolean; evidence?: string; value?: unknown }
+export interface Quotation {
+  id: number; status: Status; version: number; categoryId: number; categoryName: string; bookId: number; bookNumber: string; bookName: string
+  documentId: number; documentName: string; pageId: number; pageNumber: number; endPageNumber: number | null; year: number | null
+  supplierId: number | null; supplierName: string | null; supplierAddress: string | null; supplierPhone: string | null; supplierEmail: string | null; supplierGstin: string | null
+  quotationNo: string | null; quotationDate: string | null; validityDate: string | null; referenceNo: string | null; aiSummary: string | null
+  basicAmount: number | null; discount: number | null; gstPercent: number | null; gstAmount: number | null; transportCharges: number | null
+  installationCharges: number | null; otherCharges: number | null; grandTotal: number | null
+  paymentTerms: string | null; deliveryPeriod: string | null; warranty: string | null; installationDetails: string | null; otherConditions: string | null
+  fieldMeta: Record<string, FieldMetaEntry | string[]>; items: Item[]; updatedAt: string
+}
+export type QuotationUpdate = Partial<Omit<Quotation, 'id' | 'status' | 'fieldMeta' | 'updatedAt'>> & { version: number }
+export interface Page<T> { content: T[]; totalElements: number; number: number; size: number; totalPages: number }
+export interface Hit { id: number; status: Status; quotationDate: string | null; supplier: string | null; item: string | null; specs: string | null; quotationNo: string | null
+  category: string; bookId: number; bookNumber: string; bookName: string; pageNumber: number; amount: number | null; score: number; matchReason: string }
+export interface SearchResponse { results: Hit[]; total: number; page: number; size: number
+  interpreted: { text: string; year: number | null; minPrice: number | null; maxPrice: number | null; sort: string | null; tokens: string[] } }
+export interface RatePoint { quotationId: number; date: string | null; supplier: string | null; item: string; capacity: string | null; modelNumber: string | null; unit: string | null
+  rate: number | null; derived: boolean; gstPercent: number | null; gstAmount: number | null; total: number | null; bookNumber: string; pageNumber: number; status: Status }
+export interface RateStats { lowest: number | null; highest: number | null; average: number | null; current: number | null; previous: number | null
+  difference: number | null; percentChange: number | null; count: number }
+export interface RateHistoryResp { item: string; points: RatePoint[]; stats: RateStats; warnings: string[] }
+export interface Comparison { quotations: Quotation[]; warnings: string[]; lowestTotal: number | null }
+export interface Dashboard {
+  totalBooks: number; totalCategories: number; totalQuotations: number; recentUploads: number; pendingVerification: number
+  ai: { documentsUploaded: number; pagesProcessed: number; pagesPending: number; successfullyExtracted: number; failedPages: number; pendingVerification: number }
+  categories: { id: number; name: string; books: number; quotations: number }[]
+  recentQuotations: { id: number; status: Status; supplier: string | null; quotationDate: string | null; category: string; bookName: string; amount: number | null; item: string | null }[]
+}
+export interface PageJob { id: number; pageNumber: number; status: string; attempts: number; error: string; hasImage: boolean }
+export interface JobView { id: number; documentId: number; status: string; totalPages: number; processedPages: number; failedPages: number; attempts: number; error: string }
+export interface DocView { id: number; bookId: number; filename: string; kind: string; source: string; sizeBytes: number; pageCount: number; status: string; uploadedAt: string }
+export interface Me { username: string; fullName: string; roles: string[] }
+
+// ---------- endpoints ----------
+export const api = {
+  login: (username: string, password: string) =>
+    json<{ token: string; username: string; roles: string[] }>('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
+  me: () => json<Me>('/api/auth/me'),
+
+  categories: () => json<Category[]>('/api/categories'),
+  createCategory: (b: { name: string; description?: string }) => json<Category>('/api/categories', { method: 'POST', body: JSON.stringify(b) }),
+  updateCategory: (id: number, b: { name: string; description?: string }) => json<Category>(`/api/categories/${id}`, { method: 'PUT', body: JSON.stringify(b) }),
+  deleteCategory: (id: number) => json<void>(`/api/categories/${id}`, { method: 'DELETE' }),
+  /** The API pages books (default 20); the UI loads up to 500 at once, which is far above a notebook library. */
+  books: (categoryId?: number) => json<Page<Book>>(`/api/books${qs({ categoryId, size: 500, sort: 'bookNumber' })}`).then(p => p.content),
+  createBook: (b: { categoryId: number; bookNumber: string; name: string; description?: string; totalPages?: number; remarks?: string }) =>
+    json<Book>('/api/books', { method: 'POST', body: JSON.stringify(b) }),
+  deleteBook: (id: number) => json<void>(`/api/books/${id}`, { method: 'DELETE' }),
+
+  dashboard: () => json<Dashboard>('/api/dashboard'),
+  quotations: (p: { status?: string; bookId?: number; categoryId?: number; page?: number; size?: number }) =>
+    json<Page<Quotation>>(`/api/quotations${qs({ ...p, sort: 'id,desc' })}`),
+  quotation: (id: number) => json<Quotation>(`/api/quotations/${id}`),
+  saveQuotation: (id: number, b: QuotationUpdate, draft: boolean) =>
+    json<Quotation>(`/api/quotations/${id}${qs({ draft })}`, { method: 'PUT', body: JSON.stringify(b) }),
+  approve: (id: number, note?: string) => json<Quotation>(`/api/quotations/${id}/approve`, { method: 'POST', body: JSON.stringify({ note }) }),
+  reject: (id: number, note?: string) => json<Quotation>(`/api/quotations/${id}/reject`, { method: 'POST', body: JSON.stringify({ note }) }),
+  history: (id: number) => json<Record<string, unknown>[]>(`/api/quotations/${id}/history`),
+  verificationLog: (id: number) => json<Record<string, unknown>[]>(`/api/quotations/${id}/verification-log`),
+
+  search: (p: Record<string, string | number | boolean | undefined>) => json<SearchResponse>(`/api/search${qs(p)}`),
+  suppliers: (q?: string) => json<{ id: number; name: string }[]>(`/api/suppliers${qs({ q })}`),
+  itemNames: (q?: string) => json<string[]>(`/api/items${qs({ q })}`),
+  rateHistory: (item: string, supplierId?: number, includeUnverified = false) =>
+    json<RateHistoryResp>(`/api/rate-history${qs({ item, supplierId, includeUnverified })}`),
+  compare: (ids: number[]) => json<Comparison>(`/api/comparison?ids=${ids.join(',')}`),
+
+  reportTypes: () => json<string[]>('/api/reports'),
+  report: (type: string) => json<Record<string, unknown>[]>(`/api/reports/${type}`),
+
+  upload: (bookId: number, file: File, source: 'BULK' | 'CAMERA') => {
+    const f = new FormData(); f.append('file', file)
+    return json<{ documentId: number; jobId: number; status: string }>(`/api/uploads${qs({ bookId, source })}`, { method: 'POST', body: f })
+  },
+  documentProcessing: (docId: number) => json<{ job: JobView; pages: PageJob[] }>(`/api/processing/documents/${docId}`),
+  retryJob: (id: number) => json<unknown>(`/api/processing/jobs/${id}/retry`, { method: 'POST' }),
+  retryPage: (id: number) => json<unknown>(`/api/processing/pages/${id}/retry`, { method: 'POST' }),
+  documents: (bookId: number) => json<DocView[]>(`/api/documents${qs({ bookId })}`),
+}
+
+/** Authenticated file download (CSV exports etc.). */
+export async function downloadFile(path: string, filename: string) {
+  const res = await raw(path)
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a'); a.href = url; a.download = filename; a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/** Images/PDFs sit behind the JWT, so <img src> can't load them directly; fetch as a blob instead. */
+export function useAuthBlob(path: string | null): { url: string | null; error: boolean; type: string } {
+  const [state, setState] = useState<{ url: string | null; error: boolean; type: string }>({ url: null, error: false, type: '' })
+  useEffect(() => {
+    if (!path) { setState({ url: null, error: false, type: '' }); return }
+    let revoked: string | null = null, cancelled = false
+    setState({ url: null, error: false, type: '' })
+    raw(path).then(async r => {
+      const b = await r.blob()
+      if (cancelled) return
+      revoked = URL.createObjectURL(b)
+      setState({ url: revoked, error: false, type: b.type })
+    }).catch(() => { if (!cancelled) setState({ url: null, error: true, type: '' }) })
+    return () => { cancelled = true; if (revoked) URL.revokeObjectURL(revoked) }
+  }, [path])
+  return state
+}
+
+/** Small data-loading hook with reload. */
+export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]): { data: T | null; error: string | null; loading: boolean; reload: () => void } {
+  const [data, setData] = useState<T | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    fn().then(d => { if (!cancelled) { setData(d); setError(null) } })
+      .catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : String(e)) })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [...deps, tick])
+  return { data, error, loading, reload: () => setTick(t => t + 1) }
+}

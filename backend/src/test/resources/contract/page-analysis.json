@@ -1,0 +1,77 @@
+{
+ "page_number": 1,
+ "blank": false,
+ "rotation_applied": 0,
+ "image_base64": "<omitted>",
+ "image_format": "jpeg",
+ "ocr_text": "",
+ "ocr_engine": "none",
+ "model": "claude-sonnet-5-5",
+ "warnings": [],
+ "quotations": [
+  {
+   "fields": {
+    "supplier_name": {
+     "value": "ABC Engineering",
+     "confidence": "high",
+     "status": "extracted",
+     "evidence": "as written"
+    },
+    "grand_total": {
+     "value": 295000,
+     "confidence": "high",
+     "status": "extracted",
+     "evidence": "as written"
+    },
+    "quotation_date": {
+     "value": null,
+     "confidence": "low",
+     "status": "extracted",
+     "evidence": null
+    }
+   },
+   "items": [
+    {
+     "item_name": {
+      "value": "5T Hydraulic Press",
+      "confidence": "high",
+      "status": "extracted",
+      "evidence": "as written"
+     },
+     "capacity": {
+      "value": "5 Ton",
+      "confidence": "high",
+      "status": "extracted",
+      "evidence": "as written"
+     }
+    }
+   ],
+   "summary": "ABC quoted a 5 ton press.",
+   "continued_from_previous": false,
+   "spans_to_next_page": false
+  },
+  {
+   "fields": {
+    "supplier_name": {
+     "value": "XYZ Traders",
+     "confidence": "low",
+     "status": "extracted",
+     "evidence": "XYZ Trad.."
+    }
+   },
+   "items": [
+    {
+     "item_name": {
+      "value": "Chemical Mixer",
+      "confidence": "low",
+      "status": "extracted",
+      "evidence": "mixer"
+     }
+    }
+   ],
+   "summary": null,
+   "continued_from_previous": false,
+   "spans_to_next_page": false
+  }
+ ]
+}

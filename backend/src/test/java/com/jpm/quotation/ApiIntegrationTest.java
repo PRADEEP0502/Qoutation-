@@ -1,0 +1,259 @@
+package com.jpm.quotation;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** End-to-end tests against a real PostgreSQL (Flyway migrations, FTS, pg_trgm) with the AI service replaced by a test double. */
+@SpringBootTest(properties = {
+        "app.jwt.secret=test-secret-test-secret-test-secret-123456",
+        "app.bootstrap.admin-username=admin", "app.bootstrap.admin-password=Admin-Password-1",
+        "app.ai.internal-token=test-token"})
+@AutoConfigureMockMvc
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+class ApiIntegrationTest {
+    static EmbeddedPostgres pg;
+    static Path storageDir;
+
+    @TestConfiguration
+    static class Config {
+        @Bean @Primary FakeAiGateway fakeAi() { return new FakeAiGateway(); }
+    }
+
+    @DynamicPropertySource
+    static void props(DynamicPropertyRegistry r) throws IOException {
+        pg = EmbeddedPostgres.start();
+        storageDir = Files.createTempDirectory("jpm-storage");
+        r.add("DB_URL", () -> pg.getJdbcUrl("postgres", "postgres"));
+        r.add("spring.datasource.url", () -> pg.getJdbcUrl("postgres", "postgres"));
+        r.add("spring.datasource.username", () -> "postgres");
+        r.add("spring.datasource.password", () -> "postgres");
+        r.add("app.storage.local-dir", () -> storageDir.toString());
+    }
+
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper om;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired FakeAiGateway fakeAi;
+
+    static String adminToken, userToken;
+    static long categoryId, bookId, documentId;
+
+    // ---------------- helpers ----------------
+    JsonNode json(MvcResult r) throws Exception { return om.readTree(r.getResponse().getContentAsString()); }
+
+    MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder b, String token) { return b.header("Authorization", "Bearer " + token); }
+
+    String login(String user, String pass) throws Exception {
+        var r = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"" + user + "\",\"password\":\"" + pass + "\"}")).andReturn();
+        return r.getResponse().getStatus() == 200 ? json(r).get("token").asText() : null;
+    }
+
+    static final byte[] PDF = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF".getBytes();
+
+    void awaitJob(long docId, String... acceptable) throws Exception {
+        for (int i = 0; i < 100; i++) {
+            var r = mvc.perform(auth(get("/api/processing/documents/" + docId), adminToken)).andReturn();
+            if (r.getResponse().getStatus() == 200) {
+                String s = json(r).get("job").get("status").asText();
+                for (String a : acceptable) if (a.equals(s)) return;
+            }
+            Thread.sleep(150);
+        }
+        Assertions.fail("job did not reach " + String.join("/", acceptable));
+    }
+
+    // ---------------- tests ----------------
+    @Test @Order(1)
+    void authentication() throws Exception {
+        mvc.perform(get("/api/categories")).andExpect(status().isUnauthorized());
+        assertThat(login("admin", "wrong-password")).isNull();
+        adminToken = login("admin", "Admin-Password-1");
+        assertThat(adminToken).isNotBlank();
+        mvc.perform(auth(get("/api/auth/me"), adminToken)).andExpect(status().isOk());
+        mvc.perform(get("/actuator/health")).andExpect(status().isOk());
+
+        // create a plain USER directly (no registration endpoint by design)
+        jdbc.update("insert into users(username,password_hash,full_name) values ('clerk', ?, 'Clerk')",
+                new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().encode("Clerk-Password-1"));
+        jdbc.update("insert into user_roles select u.id, r.id from users u, roles r where u.username='clerk' and r.name='USER'");
+        userToken = login("clerk", "Clerk-Password-1");
+        assertThat(userToken).isNotBlank();
+    }
+
+    @Test @Order(2)
+    void categoriesAndBooksWithUniquenessAndRoles() throws Exception {
+        String body = "{\"name\":\"Machine\",\"description\":\"Machinery\"}";
+        mvc.perform(auth(post("/api/categories"), userToken).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        var r = mvc.perform(auth(post("/api/categories"), adminToken).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated()).andReturn();
+        categoryId = json(r).get("id").asLong();
+        mvc.perform(auth(post("/api/categories"), adminToken).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"machine\"}")).andExpect(status().isConflict());
+
+        String book = "{\"categoryId\":" + categoryId + ",\"bookNumber\":\"MCH-01\",\"name\":\"Machine Book 01\",\"totalPages\":120}";
+        var b = mvc.perform(auth(post("/api/books"), adminToken).contentType(MediaType.APPLICATION_JSON).content(book)).andExpect(status().isCreated()).andReturn();
+        bookId = json(b).get("id").asLong();
+        mvc.perform(auth(post("/api/books"), adminToken).contentType(MediaType.APPLICATION_JSON).content(book.replace("Machine Book 01", "Other"))).andExpect(status().isConflict());   // same number
+        mvc.perform(auth(post("/api/books"), adminToken).contentType(MediaType.APPLICATION_JSON).content(book.replace("MCH-01", "MCH-02"))).andExpect(status().isConflict()); // same name
+        mvc.perform(auth(post("/api/categories"), adminToken).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"\"}")).andExpect(status().isBadRequest());
+
+        var list = json(mvc.perform(auth(get("/api/categories"), adminToken)).andReturn());
+        assertThat(list.get(0).get("bookCount").asInt()).isEqualTo(1);
+    }
+
+    @Test @Order(3)
+    void uploadValidationAndDuplicatePrevention() throws Exception {
+        var evil = new MockMultipartFile("file", "x.pdf", "application/pdf", "MZ-not-a-pdf".getBytes());
+        mvc.perform(auth(multipart("/api/uploads").file(evil).param("bookId", "" + bookId), adminToken)).andExpect(status().isBadRequest());
+
+        fakeAi.failPages.add(3);                     // page 3 fails on the first run
+        var pdf = new MockMultipartFile("file", "../../notebook.pdf", "application/pdf", PDF);
+        var r = mvc.perform(auth(multipart("/api/uploads").file(pdf).param("bookId", "" + bookId), adminToken)).andExpect(status().isAccepted()).andReturn();
+        documentId = json(r).get("documentId").asLong();
+        mvc.perform(auth(multipart("/api/uploads").file(pdf).param("bookId", "" + bookId), adminToken)).andExpect(status().isConflict());
+        assertThat(jdbc.queryForObject("select original_filename from uploaded_documents where id=?", String.class, documentId)).doesNotContain("/").doesNotContain("..");
+    }
+
+    @Test @Order(4)
+    void pdfPagesAreProcessedSeparatelyWithMultipleQuotationsPerPage() throws Exception {
+        awaitJob(documentId, "PARTIAL");
+
+        var pages = json(mvc.perform(auth(get("/api/documents/" + documentId + "/pages"), adminToken)).andReturn());
+        assertThat(pages).hasSize(3);
+        assertThat(pages.get(0).get("status").asText()).isEqualTo("EXTRACTED");
+        assertThat(pages.get(1).get("status").asText()).isEqualTo("BLANK");
+        assertThat(pages.get(2).get("status").asText()).isEqualTo("FAILED");
+        assertThat(pages.get(2).get("error").asText()).contains("simulated");
+
+        // two quotations from page 1, both unverified drafts
+        assertThat(jdbc.queryForObject("select count(*) from quotations q join document_pages p on p.id=q.page_id where p.page_number=1", Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select count(*) from quotations where status='VERIFIED'", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("select status from quotations where quotation_no is null", String.class)).isEqualTo("NEEDS_REVIEW");
+        // original + processed page image preserved
+        mvc.perform(auth(get("/api/documents/" + documentId + "/file"), adminToken)).andExpect(status().isOk());
+        long page1 = pages.get(0).get("id").asLong();
+        mvc.perform(auth(get("/api/documents/pages/" + page1 + "/image"), adminToken)).andExpect(status().isOk());
+        mvc.perform(get("/api/documents/" + documentId + "/file")).andExpect(status().isUnauthorized());
+
+        // retry the failed page
+        fakeAi.failPages.clear();
+        long page3 = pages.get(2).get("id").asLong();
+        mvc.perform(auth(post("/api/processing/pages/" + page3 + "/retry"), adminToken)).andExpect(status().isAccepted());
+        awaitJob(documentId, "COMPLETED");
+        assertThat(jdbc.queryForObject("select count(*) from quotations", Integer.class)).isEqualTo(3);
+    }
+
+    @Test @Order(5)
+    void reviewApprovalWorkflow() throws Exception {
+        var drafts = json(mvc.perform(auth(get("/api/quotations?size=50"), adminToken)).andReturn()).get("content");
+        long weak = 0, strong = 0, third = 0;
+        for (JsonNode q : drafts) {
+            String sup = q.get("supplierName").asText();
+            if (sup.equals("XYZ Traders")) weak = q.get("id").asLong();
+            if (sup.equals("ABC Engineering")) strong = q.get("id").asLong();
+            if (sup.equals("Kovai Machine Works")) third = q.get("id").asLong();
+        }
+        // approve all three; the weak one needs its date corrected first and shows its uncertain fields
+        var weakJson = json(mvc.perform(auth(get("/api/quotations/" + weak), adminToken)).andReturn());
+        assertThat(weakJson.get("status").asText()).isEqualTo("NEEDS_REVIEW");
+        assertThat(weakJson.get("quotationDate").isNull()).isTrue();      // unreadable date stays empty, never invented
+        assertThat(weakJson.get("fieldMeta").get("supplier_name").get("flag").asText()).isEqualTo("needs_review");
+
+        String edit = "{\"version\":" + weakJson.get("version").asLong() + ",\"supplierName\":\"XYZ Traders\",\"quotationDate\":\"2024-11-05\","
+                + "\"grandTotal\":475000,\"basicAmount\":402542.37,\"items\":[{\"itemName\":\"Chemical Mixer 500 L\",\"capacity\":\"500 L\",\"unitRate\":402542.37,\"quantity\":1}]}";
+        mvc.perform(auth(put("/api/quotations/" + weak), adminToken).contentType(MediaType.APPLICATION_JSON).content(edit)).andExpect(status().isOk());
+        // stale version is rejected
+        mvc.perform(auth(put("/api/quotations/" + weak), adminToken).contentType(MediaType.APPLICATION_JSON).content(edit)).andExpect(status().isConflict());
+
+        for (long id : new long[]{weak, strong, third})
+            mvc.perform(auth(post("/api/quotations/" + id + "/approve"), adminToken)).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("select count(*) from verification_logs where action='APPROVED'", Integer.class)).isEqualTo(3);
+        assertThat(jdbc.queryForObject("select count(*) from quotation_history where change_type='EDIT'", Integer.class)).isEqualTo(1);
+    }
+
+    @Test @Order(6)
+    void searchUnderstandsEquivalentExpressionsAndNaturalLanguage() throws Exception {
+        for (String q : new String[]{"5T Machine", "5 Ton Machine", "Five Tonne Machine", "5T Capacity Machine", "hydraulic press"}) {
+            var res = json(mvc.perform(auth(get("/api/search").param("q", q), adminToken)).andReturn());
+            assertThat(res.get("total").asInt()).as(q).isEqualTo(2);        // ABC and Kovai 5-ton presses; not the chemical mixer
+        }
+        var nl = json(mvc.perform(auth(get("/api/search").param("q", "Find ABC supplier quotations from 2025"), adminToken)).andReturn());
+        assertThat(nl.get("total").asInt()).isEqualTo(1);
+        assertThat(nl.get("results").get(0).get("supplier").asText()).isEqualTo("ABC Engineering");
+        assertThat(nl.get("results").get(0).get("matchReason").asText()).contains("supplier");
+        assertThat(nl.get("results").get(0).get("pageNumber").asInt()).isEqualTo(1);
+
+        var cheap = json(mvc.perform(auth(get("/api/search").param("q", "lowest price for hydraulic press"), adminToken)).andReturn());
+        assertThat(cheap.get("results").get(0).get("supplier").asText()).isEqualTo("Kovai Machine Works");
+
+        var typo = json(mvc.perform(auth(get("/api/search").param("q", "hydralic press"), adminToken)).andReturn());   // approximate match
+        assertThat(typo.get("total").asInt()).isGreaterThanOrEqualTo(1);
+
+        var filtered = json(mvc.perform(auth(get("/api/search").param("year", "2024"), adminToken)).andReturn());
+        assertThat(filtered.get("total").asInt()).isEqualTo(1);
+        var priced = json(mvc.perform(auth(get("/api/search").param("q", "press under 2.5 lakh"), adminToken)).andReturn());
+        assertThat(priced.get("total").asInt()).isZero();               // both presses total above 2.5 lakh (with GST)
+    }
+
+    @Test @Order(7)
+    void unverifiedRecordsAreExcludedUnlessRequested() throws Exception {
+        long id = jdbc.queryForObject("select id from quotations where quotation_no='KMW/25/7'", Long.class);
+        mvc.perform(auth(post("/api/quotations/" + id + "/reject"), adminToken)).andExpect(status().isOk());
+        var res = json(mvc.perform(auth(get("/api/search").param("q", "press"), adminToken)).andReturn());
+        assertThat(res.get("total").asInt()).isEqualTo(1);
+    }
+
+    @Test @Order(8)
+    void rateHistoryComparisonDashboardAndReports() throws Exception {
+        var h = json(mvc.perform(auth(get("/api/rate-history").param("item", "5 ton hydraulic press"), adminToken)).andReturn());
+        assertThat(h.get("points")).hasSize(1);
+        assertThat(h.get("stats").get("lowest").decimalValue()).isEqualByComparingTo("250000");
+
+        // add a second verified 5T quotation with a different capacity to prove the specification warning
+        jdbc.update("update quotations set status='VERIFIED', active=true where quotation_no='KMW/25/7'");
+        var h2 = json(mvc.perform(auth(get("/api/rate-history").param("item", "hydraulic press"), adminToken)).andReturn());
+        assertThat(h2.get("points")).hasSize(2);
+        assertThat(h2.get("stats").get("lowest").decimalValue()).isEqualByComparingTo("240000");
+        assertThat(h2.get("stats").get("highest").decimalValue()).isEqualByComparingTo("250000");
+        assertThat(h2.get("stats").get("percentChange").decimalValue()).isNotNull();
+
+        var ids = jdbc.queryForList("select id from quotations where status='VERIFIED' order by id limit 2", Long.class);
+        var cmp = json(mvc.perform(auth(get("/api/comparison").param("ids", ids.get(0) + "," + ids.get(1)), adminToken)).andReturn());
+        assertThat(cmp.get("quotations")).hasSize(2);
+        mvc.perform(auth(get("/api/comparison").param("ids", "" + ids.get(0)), adminToken)).andExpect(status().isBadRequest());
+        mvc.perform(auth(get("/api/comparison/export").param("ids", ids.get(0) + "," + ids.get(1)), adminToken)).andExpect(status().isOk());
+
+        var dash = json(mvc.perform(auth(get("/api/dashboard"), adminToken)).andReturn());
+        assertThat(dash.get("totalBooks").asInt()).isEqualTo(1);
+        assertThat(dash.get("totalQuotations").asInt()).isEqualTo(3);
+        assertThat(dash.get("ai").get("documentsUploaded").asInt()).isEqualTo(1);
+        assertThat(dash.get("ai").get("failedPages").asInt()).isZero();
+
+        var rep = mvc.perform(auth(get("/api/reports/supplier-wise").param("format", "csv"), adminToken)).andExpect(status().isOk()).andReturn();
+        assertThat(rep.getResponse().getContentAsString()).contains("ABC Engineering");
+        mvc.perform(auth(get("/api/reports/no-such-report"), adminToken)).andExpect(status().isNotFound());
+    }
+}
