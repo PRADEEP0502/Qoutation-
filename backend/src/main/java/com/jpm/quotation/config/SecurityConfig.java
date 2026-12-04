@@ -56,9 +56,12 @@ public class SecurityConfig {
     CorsConfigurationSource corsConfigurationSource(AppProperties props) {
         CorsConfiguration c = new CorsConfiguration();
         List<String> origins = props.cors() == null || props.cors().allowedOrigins() == null ? List.of() : props.cors().allowedOrigins().stream()
-                .map(String::trim).filter(o -> !o.isEmpty())
+                .map(o -> o.trim().replaceAll("^[\"']+|[\"']+$", "").trim()) // pasted with quotes
+                .filter(o -> !o.isEmpty())
                 .map(o -> o.endsWith("/") ? o.substring(0, o.length() - 1) : o) // "https://x.vercel.app/" is a common typo
                 .toList();
+        // Not secret, and the first thing to check when a browser reports "cannot reach the server".
+        org.slf4j.LoggerFactory.getLogger(SecurityConfig.class).info("CORS allowed origins (from CORS_ORIGINS): {}", origins);
         // exact origins, plus explicit wildcard patterns such as https://*.example.com when someone configures one
         c.setAllowedOriginPatterns(origins);
         c.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
