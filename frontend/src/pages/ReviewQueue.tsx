@@ -18,7 +18,7 @@ export default function ReviewQueue() {
       <div className="mb-5 grid w-full grid-cols-4 rounded-xl border border-line bg-surface p-1 shadow-sm sm:inline-flex sm:w-auto">
         {TABS.map(([s, label, short]) => (
           <button key={s} onClick={() => { setStatus(s); setPage(0) }}
-            className={`whitespace-nowrap rounded-lg px-1 py-2 text-[13px] font-medium transition sm:px-4 sm:text-sm ${status === s ? 'bg-gold text-white' : 'text-soft hover:text-ink'}`}><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span></button>
+            className={`whitespace-nowrap rounded-lg px-1 py-2 text-[13px] font-medium transition sm:px-4 sm:text-sm ${status === s ? 'bg-brand text-white' : 'text-soft hover:text-ink'}`}><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span></button>
         ))}
       </div>
 
@@ -36,7 +36,7 @@ export default function ReviewQueue() {
                   <div className="mt-1 text-sm text-soft">{q.supplierName ?? 'Unknown supplier'}</div>
                   <div className="mt-2 flex items-center justify-between text-xs text-mute">
                     <span>{fmtDate(q.quotationDate)} · {q.bookNumber} · p.{q.pageNumber}</span>
-                    <span className="text-sm font-semibold text-gold-deep">{inr(q.grandTotal ?? q.basicAmount)}</span>
+                    <span className="text-sm font-semibold text-ink">{inr(q.grandTotal ?? q.basicAmount)}</span>
                   </div>
                 </Link>
               </li>

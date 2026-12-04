@@ -42,7 +42,7 @@ export default function SearchPage() {
         <input className="input py-3 pl-11 text-base" value={q} onChange={e => setQ(e.target.value)} placeholder='Try "hydraulic press 2025" or "pump under 50k"' />
       </form>
       <div className="mt-2 flex flex-wrap gap-2 text-xs">
-        {examples.map(e => <button key={e} className="rounded-full border border-line px-2.5 py-1 text-soft hover:border-gold hover:text-gold-deep" onClick={() => { setQ(e); setParam('q', e) }}>{e}</button>)}
+        {examples.map(e => <button key={e} className="rounded-full border border-line px-2.5 py-1 text-soft hover:border-brand hover:text-brand-deep" onClick={() => { setQ(e); setParam('q', e) }}>{e}</button>)}
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -67,16 +67,16 @@ export default function SearchPage() {
             <p className="mt-4 text-sm text-mute">
               {d.total} result{d.total === 1 ? '' : 's'}
               {it && (it.year || it.maxPrice || it.minPrice || it.sort) && <> · understood:
-                {it.year && <> year <b className="text-gold-deep">{it.year}</b></>}
-                {it.maxPrice && <> under <b className="text-gold-deep">{inr(it.maxPrice)}</b></>}
-                {it.minPrice && <> above <b className="text-gold-deep">{inr(it.minPrice)}</b></>}
-                {it.sort && <> sorted by <b className="text-gold-deep">{it.sort}</b></>}</>}
+                {it.year && <> year <b className="text-brand-deep">{it.year}</b></>}
+                {it.maxPrice && <> under <b className="text-brand-deep">{inr(it.maxPrice)}</b></>}
+                {it.minPrice && <> above <b className="text-brand-deep">{inr(it.minPrice)}</b></>}
+                {it.sort && <> sorted by <b className="text-brand-deep">{it.sort}</b></>}</>}
             </p>
             {!unverified && <p className="mt-1 text-xs text-mute">Only verified quotations are shown. Tick "Include unverified drafts" to see AI drafts too.</p>}
 
             <div className="mt-3 space-y-2">
               {d.results.map(x => (
-                <Link key={x.id} to={`/quotations/${x.id}`} className="card flex flex-wrap items-center justify-between gap-3 p-4 transition hover:border-gold/50">
+                <Link key={x.id} to={`/quotations/${x.id}`} className="card flex flex-wrap items-center justify-between gap-3 p-4 transition hover:border-brand/50">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="font-medium text-ink">{x.item ?? 'Item not recorded'}</span>
@@ -84,9 +84,9 @@ export default function SearchPage() {
                     </div>
                     <div className="mt-0.5 truncate text-sm text-mute">{x.specs ?? 'Specifications not captured'}</div>
                     <div className="mt-1 text-xs text-mute">{x.supplier ?? 'Unknown supplier'} · {x.quotationNo ?? 'No quote no.'} · {fmtDate(x.quotationDate)} · {x.bookNumber}, page {x.pageNumber}</div>
-                    {x.matchReason && <div className="mt-0.5 text-xs text-gold-deep">{x.matchReason}</div>}
+                    {x.matchReason && <div className="mt-0.5 text-xs text-brand-deep">{x.matchReason}</div>}
                   </div>
-                  <div className="text-right font-semibold text-gold-deep">{inr(x.amount)}</div>
+                  <div className="text-right font-semibold text-ink">{inr(x.amount)}</div>
                 </Link>
               ))}
               {!d.results.length && <Empty>No quotations match. Try fewer words, remove filters, or include unverified drafts.</Empty>}

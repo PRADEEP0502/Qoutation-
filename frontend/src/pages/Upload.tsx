@@ -94,7 +94,7 @@ export default function UploadPage() {
         <div className="flex w-full rounded-xl border border-line bg-surface p-1 shadow-sm sm:inline-flex sm:w-auto">
           {([['bulk', 'Bulk Upload (PDF)', Files], ['camera', 'Camera Upload', Camera]] as const).map(([m, label, Icon]) => (
             <button key={m} onClick={() => setParams({ mode: m })}
-              className={cn('flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition', mode === m ? 'bg-gold text-white' : 'text-soft hover:text-ink')}>
+              className={cn('flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition', mode === m ? 'bg-brand text-white' : 'text-soft hover:text-ink')}>
               <Icon size={16} /> {label}
             </button>
           ))}
@@ -118,8 +118,8 @@ export default function UploadPage() {
           onDragOver={e => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
           onDrop={e => { e.preventDefault(); setDrag(false); handle(e.dataTransfer.files) }}
           className={cn('flex flex-col items-center gap-3 rounded-xl border-2 border-dashed p-10 text-center transition',
-            drag ? 'border-gold bg-gold/5' : 'border-line', !ready && 'opacity-50')}>
-          <UploadCloud size={36} className="animate-float text-gold-deep" />
+            drag ? 'border-brand bg-brand/5' : 'border-line', !ready && 'opacity-50')}>
+          <UploadCloud size={36} className="animate-float text-brand-deep" />
           {mode === 'bulk' ? (
             <>
               <p className="text-ink">Drop scanned PDF files here</p>
@@ -180,7 +180,7 @@ function Row({ it, bookLabel, onRetry }: { it: Item; bookLabel: string; onRetry:
         {finished && j.processedPages > 0 && <Link to="/review" className="btn-ghost px-2.5 py-1 text-xs">Review</Link>}
       </div>
       {j && total > 0 && !finished && (
-        <div className="mt-2 h-1.5 overflow-hidden rounded bg-line"><div className="h-full bg-gold transition-all" style={{ width: `${(done / total) * 100}%` }} /></div>
+        <div className="mt-2 h-1.5 overflow-hidden rounded bg-line"><div className="h-full bg-brand transition-all" style={{ width: `${(done / total) * 100}%` }} /></div>
       )}
       {it.pages?.some(p => p.status === 'FAILED') && (
         <ul className="mt-2 space-y-0.5 text-xs text-red-600">

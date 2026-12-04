@@ -48,7 +48,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
               to={n.to} end={n.end} onClick={onNavigate}
               className={({ isActive }) => cn(
                 'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all duration-200 hover:translate-x-0.5',
-                isActive && !n.children ? 'bg-gradient-to-r from-white/[.12] to-white/[.03] text-gold-soft shadow-[inset_3px_0_0_#C49A3A]' : 'text-[#d8d4c8] hover:bg-white/5 hover:text-white')}
+                isActive && !n.children ? 'bg-gradient-to-r from-white/[.12] to-white/[.03] text-brand-soft shadow-[inset_3px_0_0_#E00710]' : 'text-[#d8d4c8] hover:bg-white/5 hover:text-white')}
             >
               <n.icon size={18} /> {n.label}
             </NavLink>
@@ -56,7 +56,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
               <div className="ml-5 mt-1 space-y-0.5 border-l border-line pl-3">
                 {n.children.map(c => (
                   <NavLink key={c.to} to={c.to} onClick={onNavigate}
-                    className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs text-[#b5b0a4] hover:text-gold-soft">
+                    className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs text-[#b5b0a4] hover:text-brand-soft">
                     <c.icon size={14} /> {c.label} <span className="text-[#8d887c]">({c.sub})</span>
                   </NavLink>
                 ))}
@@ -66,9 +66,9 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         ))}
       </nav>
       <div className="rounded-xl border border-white/15 p-3 text-xs">
-        <div className="flex items-center gap-2 text-[#d8d4c8]"><Sparkles size={14} className="text-gold-soft" /> AI extraction</div>
+        <div className="flex items-center gap-2 text-[#d8d4c8]"><Sparkles size={14} className="text-brand-soft" /> AI extraction</div>
         <div className="mt-1 text-[#b5b0a4]">Signed in as {me?.username}</div>
-        <button onClick={logout} className="mt-2 flex items-center gap-1.5 text-[#d8d4c8] hover:text-gold-soft"><LogOut size={14} /> Sign out</button>
+        <button onClick={logout} className="mt-2 flex items-center gap-1.5 text-[#d8d4c8] hover:text-brand-soft"><LogOut size={14} /> Sign out</button>
       </div>
     </div>
   )
@@ -77,14 +77,14 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 /** Phone / tablet navigation: the five things people do most, reachable with a thumb. */
 function BottomNav({ onMore }: { onMore: () => void }) {
   const item = 'flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium transition-colors'
-  const cls = ({ isActive }: { isActive: boolean }) => cn(item, isActive ? 'text-gold-deep' : 'text-mute')
+  const cls = ({ isActive }: { isActive: boolean }) => cn(item, isActive ? 'text-brand-deep' : 'text-mute')
   return (
     <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-30 border-t border-line/70 bg-surface/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">
       <div className="mx-auto flex max-w-md items-end px-2">
         <NavLink to="/" end className={cls}><LayoutDashboard size={21} />Home</NavLink>
         <NavLink to="/review" className={cls}><ClipboardCheck size={21} />Review</NavLink>
-        <NavLink to="/upload" className="flex flex-1 flex-col items-center gap-0.5 pb-2 text-[11px] font-medium text-gold-deep" aria-label="Upload">
-          <span className="-mt-5 grid h-12 w-12 place-items-center rounded-full text-white shadow-lg" style={{ background: 'linear-gradient(180deg,#D6AE4A,#BC8F30)' }}><Plus size={24} /></span>Upload
+        <NavLink to="/upload" className="flex flex-1 flex-col items-center gap-0.5 pb-2 text-[11px] font-medium text-brand-deep" aria-label="Upload">
+          <span className="-mt-5 grid h-12 w-12 place-items-center rounded-full text-white shadow-lg" style={{ background: 'linear-gradient(180deg,#F0262D,#C4050C)' }}><Plus size={24} /></span>Upload
         </NavLink>
         <NavLink to="/search" className={cls}><Search size={21} />Search</NavLink>
         <button type="button" onClick={onMore} className={cn(item, 'text-mute')}><Menu size={21} />More</button>
@@ -123,7 +123,7 @@ export default function Layout(): ReactNode {
           </form>
           <div className="ml-auto flex items-center gap-2">
             <ThemeToggle />
-            <div className="grid h-9 w-9 place-items-center rounded-full border border-gold/40 bg-gold/10 text-sm font-semibold text-gold-deep">{(me?.fullName || me?.username || '?').slice(0, 2).toUpperCase()}</div>
+            <div className="grid h-9 w-9 place-items-center rounded-full border border-brand/40 bg-brand/10 text-sm font-semibold text-brand-deep">{(me?.fullName || me?.username || '?').slice(0, 2).toUpperCase()}</div>
           </div>
         </header>
         <main className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-4 pb-28 sm:p-6 sm:pb-28 lg:p-8 lg:pb-10"><div key={loc.pathname} className="animate-fade"><Outlet /></div></main>

@@ -17,7 +17,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 export function Badge({ tone = 'neutral', children }: { tone?: 'neutral' | 'ok' | 'warn' | 'bad'; children: ReactNode }) {
   const t = {
     neutral: 'border-line text-soft',
-    ok: 'border-gold/40 bg-gold/10 text-gold-deep',
+    ok: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700',
     warn: 'border-amber-400/40 bg-amber-400/10 text-amber-700',
     bad: 'border-red-400/40 bg-red-400/10 text-red-600',
   }[tone]
@@ -42,7 +42,7 @@ export function Modal({ open, onClose, title, children }: { open: boolean; onClo
 export function Notice({ children, tone = 'warn' }: { children: ReactNode; tone?: 'warn' | 'info' }) {
   return (
     <div className={cn('flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm',
-      tone === 'warn' ? 'border-amber-400/30 bg-amber-400/5 text-amber-800' : 'border-gold/30 bg-gold/5 text-soft')}>
+      tone === 'warn' ? 'border-amber-400/30 bg-amber-400/5 text-amber-800' : 'border-brand/30 bg-brand/5 text-soft')}>
       <TriangleAlert size={16} className="mt-0.5 shrink-0" />
       <div>{children}</div>
     </div>

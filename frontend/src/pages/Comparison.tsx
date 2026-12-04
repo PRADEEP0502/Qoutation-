@@ -44,10 +44,10 @@ export default function Comparison() {
           <div className="card divide-y divide-line">
             {cands.data.results.map(q => (
               <label key={q.id} className="flex cursor-pointer items-center gap-3 px-4 py-3 text-sm hover:bg-hover">
-                <input type="checkbox" className="h-4 w-4 accent-[#C49A3A]" checked={picked.includes(q.id)} onChange={() => toggle(q.id)} disabled={!picked.includes(q.id) && picked.length >= 4} />
+                <input type="checkbox" className="h-4 w-4 accent-[#E00710]" checked={picked.includes(q.id)} onChange={() => toggle(q.id)} disabled={!picked.includes(q.id) && picked.length >= 4} />
                 <span className="w-28 text-mute">{fmtDate(q.quotationDate)}</span>
                 <span className="flex-1 text-ink">{q.supplier ?? 'Unknown supplier'} <span className="text-mute">· {q.item ?? ''}</span></span>
-                <span className="text-gold-deep">{inr(q.amount)}</span>
+                <span className="font-semibold text-ink">{inr(q.amount)}</span>
               </label>
             ))}
           </div>
@@ -68,7 +68,7 @@ export default function Comparison() {
                   <dl className="divide-y divide-line">
                     {rows.map(([label, fn, isTotal]) => {
                       const best = isTotal && q.grandTotal != null && q.grandTotal === lo
-                      return <div key={label} className="flex items-start justify-between gap-4 py-2 text-sm"><dt className="shrink-0 text-xs uppercase tracking-wide text-mute">{label}</dt><dd className={`min-w-0 break-words text-right ${best ? 'font-semibold text-gold-deep' : 'text-soft'}`}>{fn(q)}{best && <span className="ml-2 text-xs">Lowest</span>}</dd></div>
+                      return <div key={label} className="flex items-start justify-between gap-4 py-2 text-sm"><dt className="shrink-0 text-xs uppercase tracking-wide text-mute">{label}</dt><dd className={`min-w-0 break-words text-right ${best ? 'font-semibold text-emerald-700' : 'text-soft'}`}>{fn(q)}{best && <span className="ml-2 text-xs">Lowest</span>}</dd></div>
                     })}
                   </dl>
                 </section>
@@ -83,7 +83,7 @@ export default function Comparison() {
                       <td className="td text-xs uppercase tracking-wide text-mute">{label}</td>
                       {sel.map(q => {
                         const best = isTotal && q.grandTotal != null && q.grandTotal === lo
-                        return <td key={q.id} className={`td ${best ? 'font-semibold text-gold-deep' : 'text-soft'}`}>{fn(q)}{best && <span className="ml-2 text-xs">Lowest</span>}</td>
+                        return <td key={q.id} className={`td ${best ? 'font-semibold text-emerald-700' : 'text-soft'}`}>{fn(q)}{best && <span className="ml-2 text-xs">Lowest</span>}</td>
                       })}
                     </tr>
                   ))}

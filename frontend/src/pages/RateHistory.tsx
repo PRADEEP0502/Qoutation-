@@ -4,7 +4,7 @@ import { api, useLoad, type RatePoint } from '@/services/api'
 import { Async, Badge, Empty, PageHeader, StatusBadge } from '@/components/ui'
 import { fmtDate, inr } from '@/lib/format'
 
-const COLORS = ['#C49A3A', '#6E8FA3', '#B5651D', '#8A8A8A', '#7BA37B', '#A57BB5'] // readable on light and dark
+const COLORS = ['#E00710', '#6E8FA3', '#B5651D', '#8A8A8A', '#7BA37B', '#A57BB5'] // readable on light and dark
 
 export default function RateHistory() {
   const [params, setParams] = useSearchParams()
@@ -90,7 +90,7 @@ export default function RateHistory() {
                   <Link to={`/quotations/${p.quotationId}`} className="card card-hover block p-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0"><div className="font-medium text-ink">{p.supplier ?? 'Unknown supplier'}</div><div className="text-xs text-mute">{fmtDate(p.date)} · {p.bookNumber} · p.{p.pageNumber}</div></div>
-                      <div className="text-right"><div className="font-semibold text-gold-deep">{inr(p.rate)}</div><div className="text-[11px] text-mute">per unit{p.derived ? ' (calc.)' : ''}</div></div>
+                      <div className="text-right"><div className="font-semibold text-ink">{inr(p.rate)}</div><div className="text-[11px] text-mute">per unit{p.derived ? ' (calc.)' : ''}</div></div>
                     </div>
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-mute">
                       {[p.capacity, p.modelNumber].filter(Boolean).join(' · ') && <span>{[p.capacity, p.modelNumber].filter(Boolean).join(' · ')}</span>}
@@ -119,7 +119,7 @@ export default function RateHistory() {
                     <td className="td">{p.gstPercent != null ? `${p.gstPercent}%` : '—'}</td>
                     <td className="td">{inr(p.total)}</td>
                     <td className="td text-xs text-mute">{p.bookNumber} · p.{p.pageNumber} {p.status !== 'VERIFIED' && <StatusBadge status={p.status} />}</td>
-                    <td className="td text-right"><Link className="text-gold-deep hover:underline" to={`/quotations/${p.quotationId}`}>View</Link></td>
+                    <td className="td text-right"><Link className="text-brand-deep hover:underline" to={`/quotations/${p.quotationId}`}>View</Link></td>
                   </tr>
                 ))}
               </tbody>
@@ -135,7 +135,7 @@ function Stat({ label, value, sub, tone }: { label: string; value: string; sub?:
   return (
     <div className="card p-4">
       <div className="text-xs text-mute">{label}</div>
-      <div className={`mt-1 whitespace-nowrap text-xl font-semibold sm:text-2xl ${tone === 'ok' ? 'text-gold-deep' : tone === 'bad' ? 'text-red-600' : 'text-ink'}`}>{value}</div>
+      <div className={`mt-1 whitespace-nowrap text-xl font-semibold sm:text-2xl ${tone === 'ok' ? 'text-emerald-700' : tone === 'bad' ? 'text-red-600' : 'text-ink'}`}>{value}</div>
       <div className="text-xs text-mute">{sub}</div>
     </div>
   )

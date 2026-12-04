@@ -10,21 +10,21 @@ function ScanArt() {
   const rows = [['Supplier', 'SRI VENKATESWARA'], ['Quotation No.', 'SVE/2025/118'], ['Item', '5 Ton Hydraulic Press'], ['Total', '₹ 2,88,200']]
   return (
     <div className="relative mx-auto w-full max-w-md" aria-hidden="true">
-      <div className="absolute -left-10 -top-8 h-40 w-40 rounded-full bg-gold/20 blur-3xl" style={{ animation: 'drift 9s ease-in-out infinite' }} />
-      <div className="absolute -bottom-10 -right-6 h-48 w-48 rounded-full bg-gold-soft/10 blur-3xl" style={{ animation: 'drift 11s ease-in-out infinite reverse' }} />
+      <div className="absolute -left-10 -top-8 h-40 w-40 rounded-full bg-brand/20 blur-3xl" style={{ animation: 'drift 9s ease-in-out infinite' }} />
+      <div className="absolute -bottom-10 -right-6 h-48 w-48 rounded-full bg-brand-soft/10 blur-3xl" style={{ animation: 'drift 11s ease-in-out infinite reverse' }} />
 
       {/* the scanned page */}
       <div className="animate-float relative w-64 rounded-xl bg-[#FBFAF6] p-4 shadow-2xl ring-1 ring-white/10">
         <div className="mb-3 h-2.5 w-32 rounded bg-[#d9d4c6]" />
         {[90, 100, 70, 95, 60, 85, 75].map((w, i) => <div key={i} className="mb-2 h-1.5 rounded bg-[#e6e2d6]" style={{ width: `${w}%` }} />)}
-        <div className="mt-3 h-1.5 w-1/2 rounded bg-gold/60" />
-        <div className="absolute inset-x-3 top-4 h-0.5 rounded bg-gold shadow-[0_0_14px_3px_rgba(196,154,58,.7)]" style={{ animation: 'scan 3.2s ease-in-out infinite' }} />
+        <div className="mt-3 h-1.5 w-1/2 rounded bg-brand/60" />
+        <div className="absolute inset-x-3 top-4 h-0.5 rounded bg-brand shadow-[0_0_14px_3px_rgba(224,7,16,.7)]" style={{ animation: 'scan 3.2s ease-in-out infinite' }} />
       </div>
 
       {/* extracted data card */}
       <div className="animate-in absolute -right-2 top-14 w-60 rounded-xl border border-white/10 bg-charcoal-2/95 p-4 shadow-2xl backdrop-blur" style={d(500)}>
-        <div className="mb-2 flex items-center gap-2 text-[11px] uppercase tracking-wide text-gold-soft">
-          <span className="h-2 w-2 rounded-full bg-gold animate-pulse-ring" /> Extracted · needs your check
+        <div className="mb-2 flex items-center gap-2 text-[11px] uppercase tracking-wide text-brand-soft">
+          <span className="h-2 w-2 rounded-full bg-brand animate-pulse-ring" /> Extracted · needs your check
         </div>
         {rows.map(([k, v], i) => (
           <div key={k} className="flex justify-between gap-3 border-t border-white/5 py-1.5 text-xs" style={{ animation: 'reveal .5s both', animationDelay: `${900 + i * 350}ms` }}>
@@ -60,7 +60,7 @@ export default function Login() {
         </div>
         <ScanArt />
         <div className="animate-in" style={d(200)}>
-          <h2 className="text-3xl font-semibold tracking-tight text-white">Digitize. <span className="text-gold-soft">Analyze.</span> Search. Compare.</h2>
+          <h2 className="text-3xl font-semibold tracking-tight text-white">Digitize. <span className="text-brand-soft">Analyze.</span> Search. Compare.</h2>
           <p className="mt-2 max-w-sm text-sm text-[#b5b0a4]">Every notebook page, searchable in seconds. Nothing is trusted until a person verifies it.</p>
         </div>
       </section>

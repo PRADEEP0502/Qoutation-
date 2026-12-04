@@ -153,7 +153,7 @@ export default function QuotationDetail() {
 
   return (
     <div className="mx-auto max-w-[1400px]">
-      <Link to={pending ? '/review' : '/search'} className="mb-3 inline-flex items-center gap-1 text-sm text-mute hover:text-gold-deep"><ArrowLeft size={14} /> Back</Link>
+      <Link to={pending ? '/review' : '/search'} className="mb-3 inline-flex items-center gap-1 text-sm text-mute hover:text-brand-deep"><ArrowLeft size={14} /> Back</Link>
       <PageHeader title={rows[0]?.itemName || 'Quotation'} subtitle={`${form.supplierName || 'Unknown supplier'} · ${form.quotationNo || 'No quotation number'} · ${q.bookNumber}, page ${q.pageNumber}`}
         actions={<>
           <StatusBadge status={q.status} />

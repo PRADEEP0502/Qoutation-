@@ -32,7 +32,7 @@ export default function Dashboard() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {stats.map((s, i) => (
           <div key={s.label} className="card card-hover animate-in p-4 sm:flex sm:items-center sm:gap-4 sm:p-5" style={{ '--d': `${i * 70}ms` } as React.CSSProperties}>
-            <div className="mb-3 grid h-9 w-9 place-items-center rounded-xl bg-gold/10 text-gold-deep sm:mb-0 sm:h-12 sm:w-12"><s.icon size={20} /></div>
+            <div className="mb-3 grid h-9 w-9 place-items-center rounded-xl bg-brand/10 text-brand-deep sm:mb-0 sm:h-12 sm:w-12"><s.icon size={20} /></div>
             <div className="flex min-w-0 flex-col">
               <div className="order-1 text-[28px] font-semibold leading-none tabular-nums text-ink sm:order-2 sm:text-2xl"><Num v={s.value} /></div>
               <div className="order-2 mt-2 truncate text-xs text-mute sm:order-1 sm:mt-0">{s.label}</div>
@@ -45,7 +45,7 @@ export default function Dashboard() {
         <section className="card animate-in p-5 lg:col-span-3" style={{ '--d': '250ms' } as React.CSSProperties}>
           <div className="mb-4 flex items-center justify-between">
             <h2 className="font-semibold text-ink">Categories</h2>
-            <Link to="/categories" className="flex items-center gap-1 text-xs text-gold-deep">View all <ArrowRight size={12} /></Link>
+            <Link to="/categories" className="flex items-center gap-1 text-xs text-brand-deep">View all <ArrowRight size={12} /></Link>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
             {!d.categories.length && <p className="col-span-full text-sm text-mute">No categories yet.</p>}
@@ -66,7 +66,7 @@ export default function Dashboard() {
           <div className="flex items-center gap-5">
             <svg viewBox="0 0 110 110" className="h-28 w-28 shrink-0 -rotate-90" role="img" aria-label={`${pct}% verified`}>
               <circle cx="55" cy="55" r={R} fill="none" className="stroke-line" strokeWidth="10" />
-              <circle cx="55" cy="55" r={R} fill="none" stroke="#C49A3A" strokeWidth="10" strokeLinecap="round"
+              <circle cx="55" cy="55" r={R} fill="none" stroke="#E00710" strokeWidth="10" strokeLinecap="round"
                 strokeDasharray={C} strokeDashoffset={mounted ? C * (1 - pct / 100) : C} style={{ transition: 'stroke-dashoffset 1.1s cubic-bezier(.2,.7,.2,1) .2s' }} />
               <text x="55" y="55" transform="rotate(90 55 55)" textAnchor="middle" dominantBaseline="central" className="fill-ink" fontSize="20" fontWeight="600">{pct}%</text>
             </svg>
@@ -84,7 +84,7 @@ export default function Dashboard() {
         <section className="card animate-in p-5 lg:col-span-3" style={{ '--d': '380ms' } as React.CSSProperties}>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-semibold text-ink">Recently Uploaded Quotations</h2>
-            <Link to="/search" className="flex items-center gap-1 text-xs text-gold-deep">View all <ArrowRight size={12} /></Link>
+            <Link to="/search" className="flex items-center gap-1 text-xs text-brand-deep">View all <ArrowRight size={12} /></Link>
           </div>
           {!d.recentQuotations.length && <p className="py-6 text-sm text-mute">No quotations yet. Upload a notebook to begin.</p>}
           <ul className="divide-y divide-line">
@@ -96,7 +96,7 @@ export default function Dashboard() {
                 </div>
                 <div className="flex items-center gap-3">
                   {q.status !== 'VERIFIED' && <StatusBadge status={q.status} />}
-                  <span className="hidden whitespace-nowrap text-sm text-gold-deep sm:block">{inr(q.amount)}</span>
+                  <span className="hidden whitespace-nowrap text-sm font-semibold text-ink sm:block">{inr(q.amount)}</span>
                   <Link to={`/quotations/${q.id}`} className="btn-ghost px-3 py-1 text-xs">{q.status === 'VERIFIED' ? 'View' : 'Review'}</Link>
                 </div>
               </li>

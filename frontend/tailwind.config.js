@@ -5,8 +5,8 @@ export default {
   theme: {
     extend: {
       colors: {
-        charcoal: { DEFAULT: '#252525', 2: '#353535' },
-        gold: { DEFAULT: '#C49A3A', soft: '#E5C77A', deep: 'rgb(var(--gold-deep) / <alpha-value>)' },
+        charcoal: { DEFAULT: '#121314', 2: '#232427' }, // logo black
+        brand: { DEFAULT: '#E00710', soft: '#FF8A80', deep: 'rgb(var(--brand-deep) / <alpha-value>)' }, // logo red
         // semantic tokens: values live in src/index.css (:root and .dark)
         ink: 'rgb(var(--ink) / <alpha-value>)', soft: 'rgb(var(--soft) / <alpha-value>)', mute: 'rgb(var(--mute) / <alpha-value>)', line: 'rgb(var(--line) / <alpha-value>)',
         surface: 'rgb(var(--surface) / <alpha-value>)', page: 'rgb(var(--page) / <alpha-value>)', sunken: 'rgb(var(--sunken) / <alpha-value>)', hover: 'rgb(var(--hover) / <alpha-value>)',

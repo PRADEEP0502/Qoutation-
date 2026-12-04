@@ -41,7 +41,7 @@ export default function Categories() {
                 <div key={c.id} className="card p-5">
                   <div className="flex items-start justify-between">
                     <h3 className="text-lg font-semibold text-ink">{c.name}</h3>
-                    <span className="rounded-full bg-gold/10 px-2 py-0.5 text-xs text-gold-deep">{c.quotationCount ?? 0} quotes</span>
+                    <span className="rounded-full bg-brand/10 px-2 py-0.5 text-xs text-brand-deep">{c.quotationCount ?? 0} quotes</span>
                   </div>
                   <p className="mt-1 min-h-[2.5rem] text-sm text-mute">{c.description || 'No description'}</p>
                   <div className="mt-3 flex flex-wrap gap-1.5">

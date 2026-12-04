@@ -24,7 +24,7 @@ export default function Reports() {
         <div className="flex flex-wrap gap-2">
           {[...(types.data ?? [])].sort().map(t => (
             <button key={t} onClick={() => setType(t)}
-              className={cn('rounded-full border px-3 py-1.5 text-sm', active === t ? 'border-gold bg-gold text-white' : 'border-line text-soft hover:border-gold hover:text-gold-deep')}>{title(t)}</button>
+              className={cn('rounded-full border px-3 py-1.5 text-sm', active === t ? 'border-brand bg-brand text-white' : 'border-line text-soft hover:border-brand hover:text-brand-deep')}>{title(t)}</button>
           ))}
         </div>
       </Async>

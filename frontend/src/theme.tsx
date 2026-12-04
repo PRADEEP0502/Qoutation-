@@ -8,7 +8,7 @@ const current = (): Theme => (document.documentElement.classList.contains('dark'
 
 function apply(t: Theme) {
   document.documentElement.classList.toggle('dark', t === 'dark')
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#141414' : '#252525')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#0B0B0C' : '#121314')
 }
 
 export function useTheme(): [Theme, () => void] {
@@ -33,7 +33,7 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
   const dark = theme === 'dark'
   return (
     <button type="button" onClick={toggle} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} title={dark ? 'Light mode' : 'Dark mode'}
-      className={`grid h-9 w-9 place-items-center rounded-full border border-line bg-surface text-soft transition hover:border-gold hover:text-gold-deep ${className}`}>
+      className={`grid h-9 w-9 place-items-center rounded-full border border-line bg-surface text-soft transition hover:border-brand hover:text-brand-deep ${className}`}>
       <span key={theme} className="animate-pop grid place-items-center">{dark ? <Sun size={16} /> : <Moon size={16} />}</span>
     </button>
   )

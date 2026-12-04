@@ -52,7 +52,7 @@ export default function Books() {
               <li key={b.id} className="card p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="font-mono text-xs font-semibold text-gold-deep">{b.bookNumber}</div>
+                    <div className="font-mono text-xs font-semibold text-brand-deep">{b.bookNumber}</div>
                     <div className="mt-0.5 font-medium text-ink">{b.name}</div>
                     <div className="mt-1 text-xs text-mute">{b.categoryName} · {b.totalPages ?? '—'} pages · {fmtDate(b.createdAt)}</div>
                   </div>
@@ -74,14 +74,14 @@ export default function Books() {
               <tbody className="divide-y divide-line">
                 {books.data.map(b => (
                   <tr key={b.id} className="hover:bg-hover">
-                    <td className="td font-mono text-gold-deep">{b.bookNumber}</td>
+                    <td className="td font-mono text-brand-deep">{b.bookNumber}</td>
                     <td className="td text-ink">{b.name}</td>
                     <td className="td text-soft">{b.categoryName}</td>
                     <td className="td">{b.totalPages ?? '—'}</td>
                     <td className="td text-mute">{fmtDate(b.createdAt)}</td>
                     <td className="td whitespace-nowrap text-right">
-                      <Link to={`/search?book=${b.id}`} className="text-gold-deep hover:underline">Open</Link>
-                      <Link to={`/upload?book=${b.id}`} className="ml-3 text-gold-deep hover:underline">Upload</Link>
+                      <Link to={`/search?book=${b.id}`} className="text-brand-deep hover:underline">Open</Link>
+                      <Link to={`/upload?book=${b.id}`} className="ml-3 text-brand-deep hover:underline">Upload</Link>
                       {can('ADMIN', 'MANAGER') && <button aria-label="Delete book" className="ml-3 text-mute hover:text-red-600" onClick={() => remove(b.id, b.bookNumber)}><Trash2 size={14} className="inline" /></button>}
                     </td>
                   </tr>
