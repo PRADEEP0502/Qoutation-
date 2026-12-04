@@ -256,4 +256,22 @@ class ApiIntegrationTest {
         assertThat(rep.getResponse().getContentAsString()).contains("ABC Engineering");
         mvc.perform(auth(get("/api/reports/no-such-report"), adminToken)).andExpect(status().isNotFound());
     }
+
+    /** A frontend on another origin (Vercel) must pass the browser's preflight; unknown origins must not. */
+    @Test @Order(9)
+    void corsAllowsTheConfiguredFrontendOnly() throws Exception {
+        var hdr = org.springframework.test.web.servlet.result.MockMvcResultMatchers.header();
+        mvc.perform(options("/api/auth/login").header("Origin", "http://localhost:5173")
+                        .header("Access-Control-Request-Method", "POST").header("Access-Control-Request-Headers", "content-type"))
+                .andExpect(status().isOk()).andExpect(hdr.string("Access-Control-Allow-Origin", "http://localhost:5173"));
+        mvc.perform(options("/api/dashboard").header("Origin", "http://localhost:5173")
+                        .header("Access-Control-Request-Method", "GET").header("Access-Control-Request-Headers", "authorization"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/auth/login").header("Origin", "http://localhost:5173").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"admin\",\"password\":\"Admin-Password-1\"}"))
+                .andExpect(status().isOk()).andExpect(hdr.string("Access-Control-Allow-Origin", "http://localhost:5173"));
+        mvc.perform(options("/api/auth/login").header("Origin", "https://evil.example")
+                        .header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().isForbidden());
+    }
 }

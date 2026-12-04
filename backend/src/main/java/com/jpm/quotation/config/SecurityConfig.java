@@ -48,14 +48,27 @@ public class SecurityConfig {
         return cfg.getAuthenticationManager();
     }
 
+    /**
+     * The bean MUST be named corsConfigurationSource: that is the name Spring Security's cors() looks up.
+     * Under any other name the browser's preflight is rejected (403) and a separately hosted frontend cannot log in.
+     */
     @Bean
-    CorsConfigurationSource cors(AppProperties props) {
+    CorsConfigurationSource corsConfigurationSource(AppProperties props) {
         CorsConfiguration c = new CorsConfiguration();
-        c.setAllowedOrigins(props.cors().allowedOrigins());
+        List<String> origins = props.cors() == null || props.cors().allowedOrigins() == null ? List.of() : props.cors().allowedOrigins().stream()
+                .map(String::trim).filter(o -> !o.isEmpty())
+                .map(o -> o.endsWith("/") ? o.substring(0, o.length() - 1) : o) // "https://x.vercel.app/" is a common typo
+                .toList();
+        // exact origins, plus explicit wildcard patterns such as https://*.example.com when someone configures one
+        c.setAllowedOriginPatterns(origins);
         c.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         c.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        c.setExposedHeaders(List.of("Content-Disposition"));
+        c.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource s = new UrlBasedCorsConfigurationSource();
         s.registerCorsConfiguration("/api/**", c);
+        s.registerCorsConfiguration("/actuator/health/**", c);
+        s.registerCorsConfiguration("/actuator/health", c);
         return s;
     }
 }
