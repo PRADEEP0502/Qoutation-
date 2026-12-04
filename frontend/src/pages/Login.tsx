@@ -55,8 +55,8 @@ export default function Login() {
     <div className="grid min-h-full lg:grid-cols-2">
       <section className="relative hidden flex-col justify-between overflow-hidden bg-charcoal p-10 lg:flex">
         <div className="flex items-center gap-3">
-          <div className="grid h-11 w-11 place-items-center rounded-lg bg-gold font-bold text-white shadow-card">JPM</div>
-          <div className="leading-tight"><div className="font-semibold text-white">JPM</div><div className="text-xs text-[#b5b0a4]">AI Quotation Library</div></div>
+          <img src="/logo.png" alt="Junior Processing Mill" className="h-12 w-12 shrink-0 rounded-full bg-white object-contain shadow-card ring-1 ring-white/20" />
+          <div className="leading-tight"><div className="font-semibold text-white">Junior Processing Mill</div><div className="text-xs text-[#b5b0a4]">AI Quotation Library</div></div>
         </div>
         <ScanArt />
         <div className="animate-in" style={d(200)}>
@@ -69,7 +69,7 @@ export default function Login() {
         <ThemeToggle className="absolute right-4 top-4" />
         <form onSubmit={submit} className="card animate-pop w-full max-w-sm space-y-4 p-7">
           <div className="lg:hidden flex items-center gap-3">
-            <div className="grid h-11 w-11 place-items-center rounded-lg bg-charcoal font-bold text-gold-soft">JPM</div>
+            <img src="/logo.png" alt="Junior Processing Mill" className="h-12 w-12 shrink-0 rounded-full bg-white object-contain shadow-card ring-1 ring-white/20" />
             <div className="font-semibold text-ink">AI Quotation Library</div>
           </div>
           <div>

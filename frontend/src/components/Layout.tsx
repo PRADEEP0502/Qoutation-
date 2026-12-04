@@ -27,9 +27,9 @@ const nav = [
 function Logo() {
   return (
     <div className="flex items-center gap-3 px-2">
-      <div className="grid h-10 w-10 place-items-center rounded-lg bg-gold font-bold text-white shadow-card">JPM</div>
+      <img src="/logo.png" alt="Junior Processing Mill" className="h-11 w-11 shrink-0 rounded-full bg-white object-contain shadow-card ring-1 ring-white/20" />
       <div className="leading-tight">
-        <div className="font-semibold text-white">JPM</div>
+        <div className="font-semibold text-white">Junior Processing Mill</div>
         <div className="text-xs text-[#b5b0a4]">AI Quotation Library</div>
       </div>
     </div>
