@@ -22,15 +22,16 @@
 
 .card-hover { transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
 /* hover lift only where a real pointer exists, so touch screens never get a stuck highlighted card */
-@media (hover: hover) { .card-hover:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(37,37,37,.10); border-color: rgba(224,7,16,.5); } }
+@media (hover: hover) { .card-hover:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(37,37,37,.10); border-color: rgba(18,19,20,.22); } }
+.dark .card-hover:hover { border-color: rgba(255,255,255,.18); }
 .card-hover:active { transform: scale(.985); }
 html { -webkit-tap-highlight-color: transparent; }
 .btn { transition: transform .12s ease, background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease; }
 .btn:active:not(:disabled) { transform: scale(.97); }
-.btn-primary:hover:not(:disabled) { box-shadow: 0 6px 16px rgba(224,7,16,.35); }
+.btn-primary:hover:not(:disabled) { box-shadow: 0 8px 20px rgba(14,15,16,.25); }
 
 a:focus:not(:focus-visible), button:focus:not(:focus-visible) { outline: none; }
-a:focus-visible, button:focus-visible { outline: 2px solid #E00710; outline-offset: 2px; }
+a:focus-visible, button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }

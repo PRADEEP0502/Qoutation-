@@ -29,7 +29,7 @@ function Logo() {
     <div className="flex items-center gap-3 px-2">
       <img src="/logo.png" alt="Junior Processing Mill" className="h-11 w-11 shrink-0 rounded-full bg-white object-contain shadow-card ring-1 ring-white/20" />
       <div className="leading-tight">
-        <div className="font-semibold text-white">Junior Processing Mill</div>
+        <div className="whitespace-nowrap text-[13.5px] font-semibold tracking-tight text-white">Junior Processing Mill</div>
         <div className="text-xs text-[#b5b0a4]">AI Quotation Library</div>
       </div>
     </div>
@@ -48,7 +48,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
               to={n.to} end={n.end} onClick={onNavigate}
               className={({ isActive }) => cn(
                 'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all duration-200 hover:translate-x-0.5',
-                isActive && !n.children ? 'bg-gradient-to-r from-white/[.12] to-white/[.03] text-brand-soft shadow-[inset_3px_0_0_#E00710]' : 'text-[#d8d4c8] hover:bg-white/5 hover:text-white')}
+                isActive && !n.children ? 'bg-gradient-to-r from-white/[.12] to-white/[.03] font-medium text-white shadow-[inset_3px_0_0_#E00710]' : 'text-[#d8d4c8] hover:bg-white/5 hover:text-white')}
             >
               <n.icon size={18} /> {n.label}
             </NavLink>
@@ -66,7 +66,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         ))}
       </nav>
       <div className="rounded-xl border border-white/15 p-3 text-xs">
-        <div className="flex items-center gap-2 text-[#d8d4c8]"><Sparkles size={14} className="text-brand-soft" /> AI extraction</div>
+        <div className="flex items-center gap-2 text-[#d8d4c8]"><Sparkles size={14} className="text-accent-soft" /> AI extraction</div>
         <div className="mt-1 text-[#b5b0a4]">Signed in as {me?.username}</div>
         <button onClick={logout} className="mt-2 flex items-center gap-1.5 text-[#d8d4c8] hover:text-brand-soft"><LogOut size={14} /> Sign out</button>
       </div>
@@ -84,7 +84,7 @@ function BottomNav({ onMore }: { onMore: () => void }) {
         <NavLink to="/" end className={cls}><LayoutDashboard size={21} />Home</NavLink>
         <NavLink to="/review" className={cls}><ClipboardCheck size={21} />Review</NavLink>
         <NavLink to="/upload" className="flex flex-1 flex-col items-center gap-0.5 pb-2 text-[11px] font-medium text-brand-deep" aria-label="Upload">
-          <span className="-mt-5 grid h-12 w-12 place-items-center rounded-full text-white shadow-lg" style={{ background: 'linear-gradient(180deg,#F0262D,#C4050C)' }}><Plus size={24} /></span>Upload
+          <span className="-mt-5 grid h-12 w-12 place-items-center rounded-full bg-brand text-white shadow-lg" ><Plus size={24} /></span>Upload
         </NavLink>
         <NavLink to="/search" className={cls}><Search size={21} />Search</NavLink>
         <button type="button" onClick={onMore} className={cn(item, 'text-mute')}><Menu size={21} />More</button>
@@ -123,7 +123,7 @@ export default function Layout(): ReactNode {
           </form>
           <div className="ml-auto flex items-center gap-2">
             <ThemeToggle />
-            <div className="grid h-9 w-9 place-items-center rounded-full border border-brand/40 bg-brand/10 text-sm font-semibold text-brand-deep">{(me?.fullName || me?.username || '?').slice(0, 2).toUpperCase()}</div>
+            <div className="grid h-9 w-9 place-items-center rounded-full border border-line bg-sunken text-sm font-semibold text-ink-deep">{(me?.fullName || me?.username || '?').slice(0, 2).toUpperCase()}</div>
           </div>
         </header>
         <main className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-4 pb-28 sm:p-6 sm:pb-28 lg:p-8 lg:pb-10"><div key={loc.pathname} className="animate-fade"><Outlet /></div></main>
