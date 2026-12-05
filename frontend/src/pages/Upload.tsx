@@ -147,8 +147,74 @@ export default function UploadPage() {
             </ul>
           )}
         </section>
+
+        {selectedBook && <NotebookUploads bookId={selectedBook} refreshKey={items.length} />}
       </Async>
     </div>
+  )
+}
+
+/** Everything already uploaded to the selected notebook, with retry for documents whose pages failed (e.g. the AI service was asleep). */
+function NotebookUploads({ bookId, refreshKey }: { bookId: number; refreshKey: number }) {
+  const [tick, setTick] = useState(0)
+  const docs = useLoad(async () => {
+    const list = (await api.documents(bookId)).slice(0, 15)
+    return Promise.all(list.map(async d => ({ d, p: await api.documentProcessing(d.id).catch(() => null) })))
+  }, [bookId, refreshKey, tick])
+  const [busy, setBusy] = useState<number | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+
+  // keep polling while anything is still being analysed
+  useEffect(() => {
+    if (!docs.data?.some(x => x.p && ACTIVE.has(x.p.job.status))) return
+    const t = setTimeout(() => setTick(n => n + 1), 4000)
+    return () => clearTimeout(t)
+  }, [docs.data])
+
+  const retry = async (jobId: number) => {
+    setBusy(jobId); setMsg(null)
+    try { await api.retryJob(jobId); setTick(n => n + 1) }
+    catch (e) { setMsg(e instanceof Error ? e.message : String(e)) }
+    finally { setBusy(null) }
+  }
+
+  if (!docs.data?.length) return null
+  return (
+    <section className="card">
+      <h2 className="border-b border-line px-5 py-3 font-semibold text-ink">Uploaded to this notebook</h2>
+      {msg && <p className="px-5 pt-3 text-sm text-red-600">{msg}</p>}
+      <ul className="divide-y divide-line">
+        {docs.data.map(({ d, p }) => {
+          const j = p?.job
+          const failedPages = p?.pages.filter(x => x.status === 'FAILED') ?? []
+          const active = !!j && ACTIVE.has(j.status)
+          return (
+            <li key={d.id} className="px-5 py-3">
+              <div className="flex items-center gap-3">
+                <div className="grid h-10 w-10 shrink-0 place-items-center rounded bg-sunken text-xs text-mute">{d.kind === 'PDF' ? 'PDF' : 'IMG'}</div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm text-ink">{d.filename}</div>
+                  <div className="text-xs text-mute">{fmtBytes(d.sizeBytes)} · {d.pageCount || '?'} page(s) · {d.source.toLowerCase()}</div>
+                </div>
+                {!j ? <Badge>Unknown</Badge>
+                  : active ? <Badge>Analysing…</Badge>
+                  : failedPages.length ? <Badge tone="bad">{failedPages.length} page(s) failed</Badge>
+                  : j.status === 'FAILED' ? <Badge tone="bad">Failed</Badge>
+                  : <Badge tone="ok">Done</Badge>}
+                {j && !active && (failedPages.length > 0 || j.status === 'FAILED') &&
+                  <button className="btn-ghost px-2.5 py-1 text-xs" disabled={busy === j.id} onClick={() => retry(j.id)}><RotateCw size={13} /> Retry</button>}
+              </div>
+              {failedPages.length > 0 && (
+                <ul className="mt-2 space-y-0.5 text-xs text-red-600">
+                  {failedPages.map(x => <li key={x.id}>Page {x.pageNumber}: {x.error || 'failed'}</li>)}
+                </ul>
+              )}
+              {j?.status === 'FAILED' && !failedPages.length && j.error && <p className="mt-2 text-xs text-red-600">{j.error}</p>}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 
