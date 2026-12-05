@@ -54,24 +54,62 @@ public class AiServiceClient implements AiGateway {
         return m;
     }
 
+    /**
+     * A free-tier host (Render) puts an idle AI service to sleep and answers 503 "application loading" while it wakes.
+     * The AI service itself never returns 503 (it uses 502 when the model call fails), so a 503 means the request never
+     * reached it and no model was billed: wait and retry for up to about two and a half minutes.
+     */
+    long wakeDelayMillis = 5_000;
+    int wakeAttempts = 8;
+
     private <T> T withRetry(String what, java.util.function.Supplier<T> call) {
         RuntimeException last = null;
-        for (int i = 1; i <= maxAttempts; i++) {
+        int failures = 0, wakes = 0;
+        while (true) {
             try {
                 return call.get();
-            } catch (org.springframework.web.client.HttpClientErrorException e) {
-                throw e; // 4xx will not succeed on retry
+            } catch (org.springframework.web.client.HttpStatusCodeException e) {
+                if (e.getStatusCode().value() == 503 && wakes < wakeAttempts) {
+                    wakes++;
+                    log.info("AI service is starting up (HTTP 503) during {}; waiting before retry {}/{}", what, wakes, wakeAttempts);
+                    if (!pause(Math.min(wakeDelayMillis * wakes, 30_000))) throw concise(e);
+                    continue;
+                }
+                throw concise(e); // 4xx will not succeed; 502/504 may already have been billed
             } catch (RestClientException e) {
-                // A read timeout or a 5xx means the AI service may already have called (and been billed by) Claude.
+                // A read timeout means the AI service may already have called (and been billed by) the model.
                 // Only retry when the request never reached it (connection refused / reset before a response).
                 boolean neverReached = e instanceof org.springframework.web.client.ResourceAccessException
                         && !(e.getCause() instanceof java.net.SocketTimeoutException);
                 if (!neverReached) throw e;
                 last = e;
-                log.warn("AI service {} failed (attempt {}/{}): {}", what, i, maxAttempts, e.getMessage());
-                try { Thread.sleep(500L * i * i); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+                failures++;
+                log.warn("AI service {} failed (attempt {}/{}): {}", what, failures, maxAttempts, e.getMessage());
+                if (failures >= maxAttempts || !pause(500L * failures * failures)) break;
             }
         }
         throw last == null ? new IllegalStateException("AI call interrupted") : last;
+    }
+
+    private static boolean pause(long ms) {
+        try { Thread.sleep(ms); return true; } catch (InterruptedException ie) { Thread.currentThread().interrupt(); return false; }
+    }
+
+    /** Keeps HTML error pages out of the messages people see on the upload and review screens. */
+    static IllegalStateException concise(org.springframework.web.client.HttpStatusCodeException e) {
+        int code = e.getStatusCode().value();
+        String body = e.getResponseBodyAsString();
+        String text;
+        if (code == 503) text = "AI service is not available right now (it may still be starting). Retry in a minute.";
+        else if (body == null || body.isBlank() || body.trim().startsWith("<")) text = "AI service error";
+        else {
+            String detail = body.trim();
+            try { // FastAPI errors look like {"detail": "..."}
+                var node = new com.fasterxml.jackson.databind.ObjectMapper().readTree(detail);
+                if (node.hasNonNull("detail")) detail = node.get("detail").isTextual() ? node.get("detail").asText() : node.get("detail").toString();
+            } catch (Exception ignored) { /* not JSON: keep the raw text */ }
+            text = detail.length() > 300 ? detail.substring(0, 300) + "..." : detail;
+        }
+        return new IllegalStateException("HTTP " + code + ": " + text, e);
     }
 }
