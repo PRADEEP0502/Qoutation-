@@ -4,12 +4,14 @@ import { Camera, Files, RotateCw, UploadCloud } from 'lucide-react'
 import { api, useLoad, type JobView, type PageJob } from '@/services/api'
 import { Async, Badge, Field, Notice, PageHeader } from '@/components/ui'
 import { cn, fmtBytes } from '@/lib/format'
+import { compressPhoto } from '@/lib/compress'
 
 type Mode = 'bulk' | 'camera'
 interface Item {
   key: string
   name: string
   size: number
+  sentSize?: number // after in-browser photo compression
   bookId: number
   mode: Mode
   stage: 'uploading' | 'processing' | 'rejected'
@@ -70,7 +72,9 @@ export default function UploadPage() {
       setItems(xs => [{ key, name: file.name, size: file.size, bookId: bid, mode, stage: 'uploading' }, ...xs])
       if (file.size > MAX_MB * 1048576) { patch(key, { stage: 'rejected', error: `Larger than ${MAX_MB} MB.` }); return }
       try {
-        const r = await api.upload(bid, file, mode === 'camera' ? 'CAMERA' : 'BULK')
+        const toSend = await compressPhoto(file)
+        if (toSend !== file) patch(key, { sentSize: toSend.size })
+        const r = await api.upload(bid, toSend, mode === 'camera' ? 'CAMERA' : 'BULK')
         patch(key, { stage: 'processing', documentId: r.documentId })
       } catch (e) { patch(key, { stage: 'rejected', error: e instanceof Error ? e.message : String(e) }) }
     })
@@ -237,7 +241,7 @@ function Row({ it, bookLabel, onRetry }: { it: Item; bookLabel: string; onRetry:
         <div className="grid h-10 w-10 shrink-0 place-items-center rounded bg-sunken text-xs text-mute">{it.name.toLowerCase().endsWith('.pdf') ? 'PDF' : 'IMG'}</div>
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm text-ink">{it.name}</div>
-          <div className="text-xs text-mute">{fmtBytes(it.size)} · {bookLabel} · {it.mode}</div>
+          <div className="text-xs text-mute">{fmtBytes(it.size)}{it.sentSize !== undefined && <> → <span className="text-emerald-700">{fmtBytes(it.sentSize)}</span></>} · {bookLabel} · {it.mode}</div>
           {it.error && <div className="text-xs text-red-600">{it.error}</div>}
           {j?.error && <div className="text-xs text-red-600">{j.error}</div>}
         </div>
