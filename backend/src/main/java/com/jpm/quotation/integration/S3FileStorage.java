@@ -1,8 +1,6 @@
 package com.jpm.quotation.integration;
 
 import com.jpm.quotation.config.AppProperties;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -22,15 +20,12 @@ import java.net.URI;
  * S3-compatible object storage (Cloudflare R2, AWS S3, MinIO). Enabled with STORAGE_TYPE=s3.
  * The bucket is private; files are only ever served through the authenticated backend.
  */
-@Component
-@ConditionalOnProperty(name = "app.storage.type", havingValue = "s3")
 public class S3FileStorage implements FileStorage {
     private final S3Client s3;
     private final String bucket;
 
-    @org.springframework.beans.factory.annotation.Autowired
     public S3FileStorage(AppProperties props) {
-        this(client(props.storage().s3()), props.storage().s3().bucket());
+        this(client(props.storage().s3()), t(props.storage().s3().bucket()));
     }
 
     /** Visible for tests. */
@@ -44,15 +39,18 @@ public class S3FileStorage implements FileStorage {
         if (c == null || blank(c.endpoint()) || blank(c.accessKey()) || blank(c.secretKey()))
             throw new IllegalStateException("STORAGE_TYPE=s3 needs S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY and S3_SECRET_KEY");
         return S3Client.builder()
-                .endpointOverride(URI.create(c.endpoint()))
-                .region(Region.of(blank(c.region()) ? "auto" : c.region()))
-                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(c.accessKey(), c.secretKey())))
+                .endpointOverride(URI.create(t(c.endpoint())))
+                .region(Region.of(blank(c.region()) ? "auto" : t(c.region())))
+                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(t(c.accessKey()), t(c.secretKey()))))
                 .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build())
                 .httpClient(UrlConnectionHttpClient.create())
                 .build();
     }
 
     private static boolean blank(String s) { return s == null || s.isBlank(); }
+
+    /** Trims values pasted into a dashboard, including surrounding quotes. */
+    private static String t(String s) { return s == null ? null : s.trim().replaceAll("^[\"']+|[\"']+$", "").trim(); }
 
     /** Same rule as the local store: no absolute keys, no parent traversal. */
     private static String check(String key) {
