@@ -64,4 +64,32 @@ class AiServiceClientRetryTest {
                 .hasMessage("HTTP 502: Gemini returned HTTP 503: high demand");
         assertThat(calls.get()).isEqualTo(1);
     }
+
+    private AiServiceClient raw(String contentType, String body) throws Exception {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/inspect", ex -> {
+            byte[] b = body.getBytes(StandardCharsets.UTF_8);
+            if (contentType != null) ex.getResponseHeaders().add("Content-Type", contentType);
+            ex.sendResponseHeaders(200, b.length == 0 ? -1 : b.length);
+            if (b.length > 0) ex.getResponseBody().write(b);
+            ex.close();
+        });
+        server.start();
+        return new AiServiceClient(new AppProperties(null, new AppProperties.Ai("http://127.0.0.1:" + server.getAddress().getPort(), "t", Duration.ofSeconds(10), 2),
+                null, null, null, null));
+    }
+
+    @Test
+    void readsJsonEvenWithoutAJsonContentType() throws Exception {
+        assertThat(raw(null, "{\"kind\":\"IMAGE\",\"page_count\":1}").inspect(new byte[]{1}, "a.jpg", "image/jpeg").pageCount()).isEqualTo(1);
+    }
+
+    @Test
+    void anEmptyOrCutOffReplyGivesAShortMessage() throws Exception {
+        assertThatThrownBy(() -> raw(null, "").inspect(new byte[]{1}, "a.jpg", "image/jpeg"))
+                .hasMessage("AI service sent an incomplete reply (0 bytes). Retry the page.");
+        stop();
+        assertThatThrownBy(() -> raw("application/json", "{\"kind\":\"IMA").inspect(new byte[]{1}, "a.jpg", "image/jpeg"))
+                .hasMessageStartingWith("AI service sent an incomplete reply (12 bytes)");
+    }
 }

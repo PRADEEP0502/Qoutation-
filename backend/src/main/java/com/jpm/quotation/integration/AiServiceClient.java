@@ -35,14 +35,33 @@ public class AiServiceClient implements AiGateway {
 
     @Override
     public InspectResult inspect(byte[] file, String filename, String contentType) {
-        return withRetry("inspect", () -> http.post().uri("/v1/inspect").contentType(MediaType.MULTIPART_FORM_DATA)
-                .body(form(file, filename, contentType, null)).retrieve().body(InspectResult.class));
+        return withRetry("inspect", () -> read(http.post().uri("/v1/inspect").contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(form(file, filename, contentType, null)).retrieve().toEntity(byte[].class), "inspect", InspectResult.class));
     }
 
     @Override
     public PageAnalysis analyzePage(byte[] file, String filename, String contentType, int pageNumber) {
-        return withRetry("analyze page " + pageNumber, () -> http.post().uri("/v1/analyze/page").contentType(MediaType.MULTIPART_FORM_DATA)
-                .body(form(file, filename, contentType, pageNumber)).retrieve().body(PageAnalysis.class));
+        return withRetry("analyze page " + pageNumber, () -> read(http.post().uri("/v1/analyze/page").contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(form(file, filename, contentType, pageNumber)).retrieve().toEntity(byte[].class), "analyze page " + pageNumber, PageAnalysis.class));
+    }
+
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
+
+    /**
+     * Parses the reply whatever its Content-Type header says. A cut-off or empty reply (for example when the host
+     * restarts the AI service mid-answer) becomes a short message that says what arrived, instead of a converter error.
+     */
+    static <T> T read(org.springframework.http.ResponseEntity<byte[]> r, String what, Class<T> type) {
+        byte[] body = r.getBody();
+        int n = body == null ? 0 : body.length;
+        try {
+            if (n == 0) throw new java.io.IOException("empty");
+            return JSON.readValue(body, type);
+        } catch (java.io.IOException e) {
+            String ct = String.valueOf(r.getHeaders().getContentType());
+            log.warn("AI service {} sent an unreadable reply: HTTP {}, {} bytes, content type {}: {}", what, r.getStatusCode().value(), n, ct, e.getMessage());
+            throw new IllegalStateException("AI service sent an incomplete reply (" + n + " bytes). Retry the page.", e);
+        }
     }
 
     private static LinkedMultiValueMap<String, Object> form(byte[] file, String filename, String contentType, Integer page) {

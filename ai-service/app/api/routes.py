@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings, get_settings
 from app.core.security import require_internal_token
@@ -34,7 +35,7 @@ def health() -> dict:
 async def inspect(file: UploadFile = File(...), pipeline: PagePipeline = Depends(get_pipeline), settings: Settings = Depends(get_settings)):
     data = await _read(file, settings)
     try:
-        info = pipeline.inspect(data)
+        info = await run_in_threadpool(pipeline.inspect, data)
     except DocumentError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e))
     return InspectResult(kind=info.kind, page_count=info.page_count)
@@ -49,7 +50,9 @@ async def analyze_page(
 ):
     data = await _read(file, settings)
     try:
-        return pipeline.analyze_page(data, page_number)
+        # The model call takes up to a minute and blocks; run it off the event loop so health checks and
+        # other pages are served at the same time instead of queueing behind it.
+        return await run_in_threadpool(pipeline.analyze_page, data, page_number)
     except DocumentError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e))
     except ExtractionError as e:
