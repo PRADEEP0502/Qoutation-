@@ -67,10 +67,10 @@ def test_invented_fields_are_rejected(gs):
 
 
 def test_http_errors_and_missing_key_do_not_leak_or_retry(gs):
-    http = StubHttp(Resp(429, {"error": {"message": "quota exceeded"}}))
-    with pytest.raises(ExtractionError, match="429.*quota exceeded"):
+    http = StubHttp(Resp(400, {"error": {"message": "bad request"}}))
+    with pytest.raises(ExtractionError, match="400.*bad request"):
         GeminiExtractor(gs, http).extract(b"x", "", 1)
-    assert len(http.calls) == 1  # no paid retry on an error
+    assert len(http.calls) == 1  # no retry and no other model on a real error
     with pytest.raises(ExtractionError, match="GEMINI_API_KEY"):
         GeminiExtractor(Settings(_env_file=None, internal_token="t", ocr_engine="none"), StubHttp()).extract(b"x", "", 1)
 
@@ -79,7 +79,30 @@ def test_503_is_retried_but_other_errors_are_not(gs, monkeypatch):
     monkeypatch.setattr("app.services.gemini.time.sleep", lambda s: None)
     http = StubHttp(Resp(503, {"error": {"message": "high demand"}}), ok(GOOD_ONE))
     assert GeminiExtractor(gs, http).extract(b"x", "", 1).page_contains_quotation and len(http.calls) == 2
-    http = StubHttp(*[Resp(503, {"error": {"message": "busy"}})] * 3)
-    with pytest.raises(ExtractionError, match="503"):
+    one = Settings(_env_file=None, internal_token="t", gemini_api_key="k-test", ocr_engine="none", gemini_fallback_models="")
+    http = StubHttp(*[Resp(503, {"error": {"message": "busy"}})] * 2)
+    with pytest.raises(ExtractionError, match="503.*every model"):
+        GeminiExtractor(one, http).extract(b"x", "", 1)
+    assert len(http.calls) == 2
+
+
+def test_busy_quota_or_retired_model_falls_over_to_the_next(gs, monkeypatch):
+    monkeypatch.setattr("app.services.gemini.time.sleep", lambda s: None)
+    busy = Resp(503, {"error": {"message": "high demand"}})
+    http = StubHttp(busy, busy, Resp(429, {"error": {"message": "quota"}}), Resp(404, {"error": {"message": "gone"}}), ok(GOOD_ONE))
+    ex = GeminiExtractor(gs, http)
+    assert ex.extract(b"x", "", 1).page_contains_quotation
+    assert [c[0].split("/models/")[1].split(":")[0] for c in http.calls] == [
+        "gemini-3.8-flash", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-flash-lite-latest"]
+    assert ex.model == "gemini-flash-lite-latest"  # the stored analysis names the model that actually read the page
+    http = StubHttp(*[busy] * 8)
+    with pytest.raises(ExtractionError, match="every model was unavailable"):
         GeminiExtractor(gs, http).extract(b"x", "", 1)
-    assert len(http.calls) == 3
+
+
+def test_bare_null_fields_mean_not_on_the_page(gs):
+    page = json.loads(json.dumps(GOOD_ONE))
+    page["quotations"][0]["fields"]["discount"] = None
+    http = StubHttp(ok(page))
+    r = GeminiExtractor(gs, http).extract(b"x", "", 1)
+    assert "discount" not in r.quotations[0].fields and len(http.calls) == 1  # accepted first time, no second paid call

@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     # Gemini API (Google AI Studio key)
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.8-flash"  # change via GEMINI_MODEL if Google renames/retires it
+    # Tried in order when the main model is overloaded (503), out of free quota (429) or retired (404). Comma-separated.
+    gemini_fallback_models: str = "gemini-3.6-flash,gemini-3.5-flash,gemini-flash-lite-latest"
     # Claude API
     anthropic_api_key: str = ""
     claude_model: str = "claude-sonnet-5-5"

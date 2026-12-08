@@ -60,6 +60,17 @@ class ExtractedQuotation(BaseModel):
     continued_from_previous: bool = False
     spans_to_next_page: bool = False
 
+    @field_validator("fields", mode="before")
+    @classmethod
+    def _drop_bare_null_fields(cls, v):
+        # A model may write `"discount": null` for a field that is not on the page; that is the same as leaving it out.
+        return {k: x for k, x in v.items() if x is not None} if isinstance(v, dict) else v
+
+    @field_validator("items", mode="before")
+    @classmethod
+    def _drop_bare_null_item_fields(cls, v):
+        return [{k: x for k, x in it.items() if x is not None} if isinstance(it, dict) else it for it in v] if isinstance(v, list) else v
+
     @field_validator("fields")
     @classmethod
     def _fields(cls, v: dict[str, FieldValue]) -> dict[str, FieldValue]:
