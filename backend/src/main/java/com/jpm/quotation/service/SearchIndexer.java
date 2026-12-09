@@ -2,6 +2,8 @@ package com.jpm.quotation.service;
 
 import com.jpm.quotation.entity.Quotation;
 import com.jpm.quotation.entity.QuotationItem;
+import com.jpm.quotation.repository.Repos.QuotationRepository;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -10,7 +12,25 @@ import java.util.List;
 /** Builds the normalised search_text stored on each quotation (indexed by PostgreSQL FTS and pg_trgm). */
 @Component
 public class SearchIndexer {
+    private final QuotationRepository repo;
+    private final JdbcTemplate jdbc;
+
+    public SearchIndexer(QuotationRepository repo, JdbcTemplate jdbc) { this.repo = repo; this.jdbc = jdbc; }
+
     public void reindex(Quotation q) { q.setSearchText(build(q)); }
+
+    /**
+     * Rebuilds the search text of every quotation in a renamed category or notebook, so the new name is found.
+     * Written with SQL so the quotations' versions do not change (nobody editing one gets a false conflict).
+     */
+    public int refreshCatalog(Long categoryId, Long bookId) {
+        int n = 0;
+        for (Quotation q : repo.inCatalog(categoryId, bookId)) {
+            String text = build(q);
+            if (!text.equals(q.getSearchText())) n += jdbc.update("update quotations set search_text = ? where id = ?", text, q.getId());
+        }
+        return n;
+    }
 
     String build(Quotation q) {
         List<String> parts = new ArrayList<>();

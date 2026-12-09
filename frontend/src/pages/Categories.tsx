@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Plus, Trash2 } from 'lucide-react'
-import { api, useLoad } from '@/services/api'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { api, useLoad, type Category } from '@/services/api'
 import { useAuth } from '@/auth'
 import { Async, Empty, Field, Modal, PageHeader } from '@/components/ui'
 
@@ -10,16 +10,21 @@ export default function Categories() {
   const cats = useLoad(() => api.categories(), [])
   const books = useLoad(() => api.books(), [])
   const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState<Category | null>(null) // null: creating a new category
   const [name, setName] = useState('')
   const [desc, setDesc] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
+  const openNew = () => { setEditing(null); setName(''); setDesc(''); setErr(null); setOpen(true) }
+  const openEdit = (c: Category) => { setEditing(c); setName(c.name); setDesc(c.description ?? ''); setErr(null); setOpen(true) }
   const submit = async () => {
     setBusy(true); setErr(null)
     try {
-      await api.createCategory({ name: name.trim(), description: desc.trim() || undefined })
-      setOpen(false); setName(''); setDesc(''); cats.reload()
+      const body = { name: name.trim(), description: desc.trim() || undefined }
+      if (editing) await api.updateCategory(editing.id, body)
+      else await api.createCategory(body)
+      setOpen(false); setName(''); setDesc(''); cats.reload(); books.reload()
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
     finally { setBusy(false) }
   }
@@ -31,7 +36,7 @@ export default function Categories() {
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Categories" subtitle="Each category holds multiple quotation books."
-        actions={can('ADMIN', 'MANAGER') && <button className="btn-primary" onClick={() => setOpen(true)}><Plus size={16} /> New Category</button>} />
+        actions={can('ADMIN', 'MANAGER') && <button className="btn-primary" onClick={openNew}><Plus size={16} /> New Category</button>} />
       <Async loading={cats.loading} error={cats.error}>
         {!cats.data?.length ? <Empty>No categories yet. Create one, for example Machines, Materials or Services.</Empty> : (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -51,6 +56,7 @@ export default function Categories() {
                   <div className="mt-4 flex gap-2 text-sm">
                     <Link to={`/books?cat=${c.id}`} className="btn-ghost flex-1 py-1.5">Books ({cb.length})</Link>
                     <Link to={`/search?cat=${c.id}`} className="btn-ghost flex-1 py-1.5">Browse</Link>
+                    {can('ADMIN', 'MANAGER') && <button className="btn-ghost px-2.5" aria-label={`Rename category ${c.name}`} title="Rename" onClick={() => openEdit(c)}><Pencil size={15} /></button>}
                     {can('ADMIN') && <button className="btn-ghost px-2.5" aria-label="Delete category" onClick={() => remove(c.id, c.name)}><Trash2 size={15} /></button>}
                   </div>
                 </div>
@@ -60,12 +66,15 @@ export default function Categories() {
         )}
       </Async>
 
-      <Modal open={open} onClose={() => setOpen(false)} title="New Category">
+      <Modal open={open} onClose={() => setOpen(false)} title={editing ? `Rename “${editing.name}”` : 'New Category'}>
         <div className="space-y-3">
           <Field label="Name"><input className="input" value={name} onChange={e => setName(e.target.value)} autoFocus /></Field>
           <Field label="Description (optional)"><input className="input" value={desc} onChange={e => setDesc(e.target.value)} /></Field>
+          {editing && <p className="text-xs text-mute">Its books and quotations stay as they are; search finds them by the new name.</p>}
           {err && <p className="text-sm text-red-600">{err}</p>}
-          <button className="btn-primary w-full" disabled={busy || !name.trim()} onClick={submit}>Create Category</button>
+          <button className="btn-primary w-full" disabled={busy || !name.trim() || (!!editing && name.trim() === editing.name && desc.trim() === (editing.description ?? ''))} onClick={submit}>
+            {editing ? 'Save' : 'Create Category'}
+          </button>
         </div>
       </Modal>
     </div>

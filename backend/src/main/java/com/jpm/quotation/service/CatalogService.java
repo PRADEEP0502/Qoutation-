@@ -22,9 +22,10 @@ public class CatalogService {
     private final BookRepository books;
     private final JdbcTemplate jdbc;
     private final AuditService audit;
+    private final SearchIndexer indexer;
 
-    public CatalogService(CategoryRepository categories, BookRepository books, JdbcTemplate jdbc, AuditService audit) {
-        this.categories = categories; this.books = books; this.jdbc = jdbc; this.audit = audit;
+    public CatalogService(CategoryRepository categories, BookRepository books, JdbcTemplate jdbc, AuditService audit, SearchIndexer indexer) {
+        this.categories = categories; this.books = books; this.jdbc = jdbc; this.audit = audit; this.indexer = indexer;
     }
 
     // ---------- categories ----------
@@ -60,9 +61,11 @@ public class CatalogService {
         Category c = categories.findById(id).orElseThrow(() -> ApiException.notFound("Category"));
         String n = name.trim();
         if (categories.existsByNameIgnoreCaseAndIdNot(n, id)) throw ApiException.conflict("A category named \"" + n + "\" already exists.");
+        boolean renamed = !n.equals(c.getName());
         c.setName(n); c.setDescription(description);
         if (status != null) c.setStatus(status);
         c.setUpdatedBy(AuditService.currentUser());
+        if (renamed) indexer.refreshCatalog(id, null);
         audit.log("UPDATE", "category", id, n);
         return c;
     }
@@ -110,9 +113,11 @@ public class CatalogService {
         String num = number.trim(), nm = name.trim();
         if (books.existsByBookNumberIgnoreCaseAndIdNot(num, id)) throw ApiException.conflict("Book number \"" + num + "\" is already used.");
         if (books.existsByNameIgnoreCaseAndIdNot(nm, id)) throw ApiException.conflict("Book name \"" + nm + "\" is already used.");
+        boolean renamed = !num.equals(b.getBookNumber()) || !nm.equals(b.getName());
         b.setBookNumber(num); b.setName(nm); b.setDescription(description); b.setTotalPages(totalPages); b.setRemarks(remarks);
         if (status != null) b.setStatus(status);
         b.setUpdatedBy(AuditService.currentUser());
+        if (renamed) indexer.refreshCatalog(null, id);
         audit.log("UPDATE", "book", id, num);
         return b;
     }

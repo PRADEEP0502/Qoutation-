@@ -146,6 +146,9 @@ export const api = {
   deleteCategory: (id: number) => json<void>(`/api/categories/${id}`, { method: 'DELETE' }),
   /** The API pages books (default 20); the UI loads up to 500 at once, which is far above a notebook library. */
   books: (categoryId?: number) => json<Page<Book>>(`/api/books${qs({ categoryId, size: 500, sort: 'bookNumber' })}`).then(p => p.content),
+  /** Renames a book or changes its page count; description and remarks are sent back unchanged so they are kept. */
+  updateBook: (id: number, b: { categoryId: number; bookNumber: string; name: string; description?: string; totalPages?: number; remarks?: string }) =>
+    json<Book>(`/api/books/${id}`, { method: 'PUT', body: JSON.stringify(b) }),
   createBook: (b: { categoryId: number; bookNumber: string; name: string; description?: string; totalPages?: number; remarks?: string }) =>
     json<Book>('/api/books', { method: 'POST', body: JSON.stringify(b) }),
   deleteBook: (id: number) => json<void>(`/api/books/${id}`, { method: 'DELETE' }),

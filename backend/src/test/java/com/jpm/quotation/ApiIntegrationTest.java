@@ -328,4 +328,32 @@ class ApiIntegrationTest {
         assertThat(login("clerk", "Clerk-Password-1")).isNull();
         assertThat(login("clerk", "Brand-New-Pass-9")).isNotNull();
     }
+
+    /** Renaming a category or notebook is allowed, keeps names unique, and search finds the quotations by the new name. */
+    @Test @Order(12)
+    void categoriesAndBooksCanBeRenamedAndSearchFollows() throws Exception {
+        long versionBefore = jdbc.queryForObject("select max(version) from quotations where book_id=" + bookId, Long.class);
+        mvc.perform(auth(put("/api/categories/" + categoryId), userToken).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Plant Machinery\"}"))
+                .andExpect(status().isForbidden());
+        var c = json(mvc.perform(auth(put("/api/categories/" + categoryId), adminToken).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Plant Machinery\"}")).andExpect(status().isOk()).andReturn());
+        assertThat(c.get("name").asText()).isEqualTo("Plant Machinery");
+        var b = json(mvc.perform(auth(put("/api/books/" + bookId), adminToken).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"categoryId\":" + categoryId + ",\"bookNumber\":\"PLM-01\",\"name\":\"Purchase Ledger Zeta\",\"totalPages\":120}"))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(b.get("name").asText()).isEqualTo("Purchase Ledger Zeta");
+        assertThat(b.get("categoryName").asText()).isEqualTo("Plant Machinery");
+
+        assertThat(jdbc.queryForObject("select count(*) from quotations where book_id=" + bookId + " and search_text not like '%zeta%'", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from quotations where book_id=" + bookId + " and search_text like '%machine book%'", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from quotations where book_id=" + bookId + " and search_text not like '%plant machinery%'", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("select max(version) from quotations where book_id=" + bookId, Long.class)).isEqualTo(versionBefore); // no false edit conflicts
+        var res = json(mvc.perform(auth(get("/api/search").param("q", "zeta"), adminToken)).andReturn());
+        assertThat(res.get("total").asInt()).isPositive();
+
+        // another category cannot take the same name
+        var other = json(mvc.perform(auth(post("/api/categories"), adminToken).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Spares\"}")).andReturn());
+        mvc.perform(auth(put("/api/categories/" + other.get("id").asLong()), adminToken).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"plant machinery\"}")).andExpect(status().isConflict());
+    }
 }

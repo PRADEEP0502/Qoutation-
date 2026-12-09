@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Plus, Trash2 } from 'lucide-react'
-import { api, useLoad } from '@/services/api'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { api, useLoad, type Book } from '@/services/api'
 import { useAuth } from '@/auth'
 import { Async, Empty, Field, Modal, PageHeader } from '@/components/ui'
 import { fmtDate } from '@/lib/format'
@@ -13,17 +13,26 @@ export default function Books() {
   const cats = useLoad(() => api.categories(), [])
   const books = useLoad(() => api.books(cat ? Number(cat) : undefined), [cat])
   const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState<Book | null>(null) // null: creating a new book
   const [form, setForm] = useState({ categoryId: '', number: '', name: '', pages: '' })
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
+  const openNew = () => { setEditing(null); setForm(f => ({ ...f, number: '', name: '', pages: '' })); setErr(null); setOpen(true) }
+  const openEdit = (b: Book) => {
+    setEditing(b); setForm({ categoryId: String(b.categoryId), number: b.bookNumber, name: b.name, pages: b.totalPages ? String(b.totalPages) : '' })
+    setErr(null); setOpen(true)
+  }
+  const unchanged = !!editing && form.number.trim() === editing.bookNumber && form.name.trim() === editing.name && form.pages === (editing.totalPages ? String(editing.totalPages) : '')
   const submit = async () => {
     setBusy(true); setErr(null)
     try {
-      await api.createBook({
-        categoryId: Number(form.categoryId || cats.data?.[0]?.id), bookNumber: form.number.trim(), name: form.name.trim(),
-        totalPages: form.pages ? Number(form.pages) : undefined,
+      const totalPages = form.pages ? Number(form.pages) : undefined
+      if (editing) await api.updateBook(editing.id, {
+        categoryId: editing.categoryId, bookNumber: form.number.trim(), name: form.name.trim(), totalPages,
+        description: editing.description, remarks: editing.remarks,
       })
+      else await api.createBook({ categoryId: Number(form.categoryId || cats.data?.[0]?.id), bookNumber: form.number.trim(), name: form.name.trim(), totalPages })
       setOpen(false); setForm({ ...form, number: '', name: '', pages: '' }); books.reload()
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
     finally { setBusy(false) }
@@ -36,7 +45,7 @@ export default function Books() {
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Quotation Books" subtitle="Every book has a unique number and name."
-        actions={can('ADMIN', 'MANAGER') && <button className="btn-primary" disabled={!cats.data?.length} onClick={() => setOpen(true)}><Plus size={16} /> New Book</button>} />
+        actions={can('ADMIN', 'MANAGER') && <button className="btn-primary" disabled={!cats.data?.length} onClick={openNew}><Plus size={16} /> New Book</button>} />
       <div className="mb-4 max-w-xs">
         <select className="input" value={cat} onChange={e => setParams(e.target.value ? { cat: e.target.value } : {})}>
           <option value="">All categories</option>
@@ -56,7 +65,12 @@ export default function Books() {
                     <div className="mt-0.5 font-medium text-ink">{b.name}</div>
                     <div className="mt-1 text-xs text-mute">{b.categoryName} · {b.totalPages ?? '—'} pages · {fmtDate(b.createdAt)}</div>
                   </div>
-                  {can('ADMIN', 'MANAGER') && <button aria-label="Delete book" className="p-1 text-mute hover:text-red-600" onClick={() => remove(b.id, b.bookNumber)}><Trash2 size={16} /></button>}
+                  {can('ADMIN', 'MANAGER') && (
+                    <div className="flex shrink-0 gap-1">
+                      <button aria-label={`Rename book ${b.bookNumber}`} title="Rename" className="p-1 text-mute hover:text-ink" onClick={() => openEdit(b)}><Pencil size={16} /></button>
+                      <button aria-label="Delete book" className="p-1 text-mute hover:text-red-600" onClick={() => remove(b.id, b.bookNumber)}><Trash2 size={16} /></button>
+                    </div>
+                  )}
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   <Link to={`/search?book=${b.id}`} className="btn-ghost">Open</Link>
@@ -82,7 +96,10 @@ export default function Books() {
                     <td className="td whitespace-nowrap text-right">
                       <Link to={`/search?book=${b.id}`} className="text-brand-deep hover:underline">Open</Link>
                       <Link to={`/upload?book=${b.id}`} className="ml-3 text-brand-deep hover:underline">Upload</Link>
-                      {can('ADMIN', 'MANAGER') && <button aria-label="Delete book" className="ml-3 text-mute hover:text-red-600" onClick={() => remove(b.id, b.bookNumber)}><Trash2 size={14} className="inline" /></button>}
+                      {can('ADMIN', 'MANAGER') && <>
+                        <button aria-label={`Rename book ${b.bookNumber}`} title="Rename" className="ml-3 text-mute hover:text-ink" onClick={() => openEdit(b)}><Pencil size={14} className="inline" /></button>
+                        <button aria-label="Delete book" className="ml-3 text-mute hover:text-red-600" onClick={() => remove(b.id, b.bookNumber)}><Trash2 size={14} className="inline" /></button>
+                      </>}
                     </td>
                   </tr>
                 ))}
@@ -93,18 +110,19 @@ export default function Books() {
         )}
       </Async>
 
-      <Modal open={open} onClose={() => setOpen(false)} title="New Quotation Book">
+      <Modal open={open} onClose={() => setOpen(false)} title={editing ? `Rename “${editing.name}”` : 'New Quotation Book'}>
         <div className="space-y-3">
           <Field label="Category">
-            <select className="input" value={form.categoryId || cats.data?.[0]?.id} onChange={e => setForm({ ...form, categoryId: e.target.value })}>
+            <select className="input" disabled={!!editing} value={form.categoryId || cats.data?.[0]?.id} onChange={e => setForm({ ...form, categoryId: e.target.value })}>
               {(cats.data ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </Field>
           <Field label="Book number (unique)"><input className="input font-mono" placeholder="MCH-07" value={form.number} onChange={e => setForm({ ...form, number: e.target.value })} /></Field>
           <Field label="Book name (unique)"><input className="input" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></Field>
           <Field label="Total pages (optional)"><input type="number" min={1} className="input" value={form.pages} onChange={e => setForm({ ...form, pages: e.target.value })} /></Field>
+          {editing && <p className="text-xs text-mute">Uploads and quotations stay in this book; search finds them by the new name and number.</p>}
           {err && <p className="text-sm text-red-600">{err}</p>}
-          <button className="btn-primary w-full" disabled={busy || !form.number.trim() || !form.name.trim()} onClick={submit}>Create Book</button>
+          <button className="btn-primary w-full" disabled={busy || !form.number.trim() || !form.name.trim() || unchanged} onClick={submit}>{editing ? 'Save' : 'Create Book'}</button>
         </div>
       </Modal>
     </div>

@@ -71,5 +71,9 @@ public final class Repos {
         @Query("select q from Quotation q where q.active = true and (:status is null or q.status = :status) "
                 + "and (:book is null or q.book.id = :book) and (:cat is null or q.category.id = :cat)")
         Page<Quotation> list(@Param("status") String status, @Param("book") Long book, @Param("cat") Long cat, Pageable p);
+
+        /** Every quotation (any status) in a category or notebook, for rebuilding search text after a rename. */
+        @Query("select q from Quotation q where (:book is null or q.book.id = :book) and (:cat is null or q.category.id = :cat)")
+        List<Quotation> inCatalog(@Param("cat") Long cat, @Param("book") Long book);
     }
 }
