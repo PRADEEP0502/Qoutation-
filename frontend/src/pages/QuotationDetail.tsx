@@ -39,9 +39,14 @@ const LABEL: Record<string, string> = {
 }
 
 const str = (v: unknown) => (v == null ? '' : String(v))
-const toForm = (q: Quotation): Form => Object.fromEntries([...TEXT, ...DATES, ...NUMS].map(k => [k, str((q as unknown as Record<string, unknown>)[k])]))
-const toItemForm = (i: Item): Form => Object.fromEntries([...ITEM_TEXT, ...ITEM_NUM].map(k => [k, str((i as unknown as Record<string, unknown>)[k])]))
+// Rupee fields are shown with Indian digit grouping (3,23,105.90). num() strips the commas again before saving.
+const MONEY = new Set<string>(['basicAmount', 'discount', 'gstAmount', 'transportCharges', 'installationCharges', 'otherCharges', 'grandTotal', 'unitRate', 'amount'])
+const money = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 6 })
+const show = (k: string, v: unknown) => (typeof v === 'number' && MONEY.has(k) ? money(v) : str(v))
+const toForm = (q: Quotation): Form => Object.fromEntries([...TEXT, ...DATES, ...NUMS].map(k => [k, show(k, (q as unknown as Record<string, unknown>)[k])]))
+const toItemForm = (i: Item): Form => Object.fromEntries([...ITEM_TEXT, ...ITEM_NUM].map(k => [k, show(k, (i as unknown as Record<string, unknown>)[k])]))
 const num = (s: string): number | null => { const t = s.replace(/,/g, '').trim(); if (!t) return null; const n = Number(t); return Number.isFinite(n) ? n : NaN }
+const regroup = (s: string) => { const n = num(s); return n == null || Number.isNaN(n) ? s : money(n) }
 const txt = (s: string) => (s.trim() === '' ? null : s.trim())
 
 export default function QuotationDetail() {
@@ -138,9 +143,9 @@ export default function QuotationDetail() {
   }
 
   const exportCsv = () => download(`quotation-${q.id}.csv`, toCsv([
-    ['Field', 'Value'], ...[...TEXT, ...DATES, ...NUMS].map(k => [LABEL[k], form[k] ?? '']), ['Book', q.bookNumber], ['Page', q.pageNumber],
+    ['Field', 'Value'], ...[...TEXT, ...DATES].map(k => [LABEL[k], form[k] ?? '']), ...NUMS.map(k => [LABEL[k], num(form[k] ?? '') ?? '']), ['Book', q.bookNumber], ['Page', q.pageNumber],
     [], ['Item', 'Model', 'Capacity', 'Qty', 'Unit', 'Rate', 'Amount'],
-    ...rows.map(r => [r.itemName, r.modelNumber, r.capacity, r.quantity, r.unit, r.unitRate, r.amount]),
+    ...rows.map(r => [r.itemName, r.modelNumber, r.capacity, r.quantity, r.unit, num(r.unitRate ?? '') ?? '', num(r.amount ?? '') ?? '']),
   ]), 'text/csv')
 
   const cell = (k: string, i?: number) => {
@@ -156,7 +161,7 @@ export default function QuotationDetail() {
         {k === 'otherConditions' || k === 'installationDetails' || k === 'specifications' || k === 'description'
           ? <textarea rows={2} className={cn('input', warn && 'border-amber-400 bg-amber-400/5')} value={value} onChange={e => onChange(e.target.value)} />
           : <input className={cn('input', warn && 'border-amber-400 bg-amber-400/5')} type={k.endsWith('Date') ? 'date' : 'text'} inputMode={(NUMS as readonly string[]).includes(k) || (ITEM_NUM as readonly string[]).includes(k) ? 'decimal' : undefined}
-              value={value} onChange={e => onChange(e.target.value)} placeholder={flag === 'missing' || (!value && !touched.has(touchKey)) ? 'Not captured' : ''} />}
+              value={value} onChange={e => onChange(e.target.value)} onBlur={MONEY.has(k) ? () => { const g = regroup(value); if (g !== value) onChange(g) } : undefined} placeholder={flag === 'missing' || (!value && !touched.has(touchKey)) ? 'Not captured' : ''} />}
         {warn && <p className="mt-0.5 text-xs text-amber-700">{flag === 'unreadable' ? 'Unreadable in the scan: enter from the original.' : 'AI is unsure: verify against the original.'}{ev && <> Seen: “{ev}”</>}</p>}
       </div>
     )
