@@ -1,5 +1,5 @@
 /** Typed client for the Spring Boot API. The browser never talks to the AI service or Claude directly. */
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 
 export const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? ''
 
@@ -17,14 +17,58 @@ export class ApiError extends Error {
   constructor(public status: number, message: string, public fieldErrors?: Record<string, string>) { super(message) }
 }
 
-async function raw(path: string, init: RequestInit = {}): Promise<Response> {
+// ---------- free-tier wake-up ----------
+// The hosted backend sleeps when idle and takes a minute or two to start. While it starts, its host answers 503
+// without CORS headers, so the browser sees either a 503 or a network error. Requests then wait for the server
+// instead of failing, and a banner tells people what is happening.
+export type ServerState = 'ok' | 'waking'
+let server: { state: ServerState; since: number } = { state: 'ok', since: 0 }
+const listeners = new Set<() => void>()
+const setServerState = (state: ServerState) => {
+  if (state === server.state) return
+  server = { state, since: state === 'waking' ? Date.now() : 0 }
+  listeners.forEach(l => l())
+}
+const subscribeServer = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
+/** The current wake-up state; a change made before a component subscribed is still seen. */
+export const useServerState = () => useSyncExternalStore(subscribeServer, () => server)
+
+const WAKE_LIMIT_MS = 4 * 60_000
+async function isUp(): Promise<boolean> {
+  try { return (await fetch(`${API_BASE}/actuator/health`, { cache: 'no-store' })).ok } catch { return false }
+}
+let waking: Promise<boolean> | null = null
+/** Resolves true once the backend answers its health check (false after about four minutes). */
+function waitForServer(): Promise<boolean> {
+  waking ??= (async () => {
+    const start = Date.now()
+    if (await isUp()) return true
+    setServerState('waking')
+    while (Date.now() - start < WAKE_LIMIT_MS) {
+      await new Promise(r => setTimeout(r, 4000))
+      if (await isUp()) { setServerState('ok'); return true }
+    }
+    setServerState('ok')
+    return false
+  })().finally(() => { waking = null })
+  return waking
+}
+/** Starts waking the backend as soon as the app opens, so it is usually ready by the time someone has logged in. */
+export function warmUp() { void waitForServer() }
+
+async function raw(path: string, init: RequestInit = {}, retried = false): Promise<Response> {
   const headers = new Headers(init.headers)
   const t = tokenStore.get()
   if (t) headers.set('Authorization', `Bearer ${t}`)
   if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
-  let res: Response
-  try { res = await fetch(`${API_BASE}${path}`, { ...init, headers }) }
-  catch { throw new ApiError(0, 'Cannot reach the server. Check that the backend is running.') }
+  let res: Response | null = null
+  try { res = await fetch(`${API_BASE}${path}`, { ...init, headers }) } catch { /* network error, or the host's CORS-less 503 page */ }
+  if (!res || res.status === 503) {
+    // Retry only when the server was really down: the first request never reached it, so even an upload is safe to resend.
+    const wasDown = !(await isUp())
+    if (!retried && wasDown && await waitForServer()) return raw(path, init, true)
+    if (!res) throw new ApiError(0, wasDown ? 'The server is taking too long to start. Try again in a minute.' : 'Cannot reach the server. Check your internet connection.')
+  }
   if (res.status === 401 && !path.startsWith('/api/auth/login')) { tokenStore.clear(); onUnauthorized() }
   if (!res.ok) {
     let msg = `${res.status} ${res.statusText}`, fields: Record<string, string> | undefined

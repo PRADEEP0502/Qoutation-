@@ -18,6 +18,8 @@ import RateHistory from '@/pages/RateHistory'
 import Comparison from '@/pages/Comparison'
 import Reports from '@/pages/Reports'
 import SettingsPage from '@/pages/Settings'
+import WakeBanner from '@/components/WakeBanner'
+import { warmUp } from '@/services/api'
 
 function Gate(): ReactNode {
   const { me, ready } = useAuth()
@@ -44,8 +46,11 @@ function Gate(): ReactNode {
   )
 }
 
+warmUp() // wake a sleeping backend while the login screen loads
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <WakeBanner />
     <AuthProvider><Gate /></AuthProvider>
   </StrictMode>,
 )
