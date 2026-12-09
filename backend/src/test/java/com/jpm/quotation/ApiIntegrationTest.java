@@ -274,4 +274,58 @@ class ApiIntegrationTest {
                         .header("Access-Control-Request-Method", "POST"))
                 .andExpect(status().isForbidden());
     }
+
+    /** Two records of one quotation (e.g. its pages uploaded separately) become one; the other is kept as rejected. */
+    @Test @Order(10)
+    void mergeJoinsTwoQuotationsAndKeepsTheOtherAsRejected() throws Exception {
+        var all = json(mvc.perform(auth(get("/api/quotations?size=50"), adminToken)).andReturn()).get("content");
+        java.util.List<Long> live = new java.util.ArrayList<>();
+        all.forEach(q -> { if (!"REJECTED".equals(q.get("status").asText())) live.add(q.get("id").asLong()); });
+        assertThat(live).hasSizeGreaterThanOrEqualTo(2);
+        var a = json(mvc.perform(auth(get("/api/quotations/" + live.get(0)), adminToken)).andReturn());
+        var b = json(mvc.perform(auth(get("/api/quotations/" + live.get(1)), adminToken)).andReturn());
+        String url = "/api/quotations/" + live.get(0) + "/merge";
+
+        mvc.perform(auth(post(url), adminToken).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"sourceId\":" + live.get(0) + ",\"version\":" + a.get("version").asLong() + "}")).andExpect(status().isBadRequest());
+        mvc.perform(auth(post(url), adminToken).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"sourceId\":" + live.get(1) + ",\"version\":999}")).andExpect(status().isConflict());
+
+        var m = json(mvc.perform(auth(post(url), adminToken).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"sourceId\":" + live.get(1) + ",\"version\":" + a.get("version").asLong() + "}")).andExpect(status().isOk()).andReturn());
+        assertThat(m.get("items").size()).isEqualTo(a.get("items").size() + b.get("items").size());
+        assertThat(m.get("status").asText()).isEqualTo("NEEDS_REVIEW"); // a person must approve the merged record
+        assertThat(json(mvc.perform(auth(get("/api/quotations/" + live.get(0)), adminToken)).andReturn()).get("version").asLong())
+                .isEqualTo(m.get("version").asLong()); // the returned version is the saved one, so the next edit does not conflict
+        var merged = m.get("fieldMeta").get("_merged_pages");
+        if (a.get("pageId").asLong() == b.get("pageId").asLong()) assertThat(merged.size()).isZero(); // same page: not listed twice
+        else assertThat(merged.get(0).get("pageId").asText()).isEqualTo(b.get("pageId").asText());
+        assertThat(json(mvc.perform(auth(get("/api/quotations/" + live.get(1)), adminToken)).andReturn()).get("status").asText()).isEqualTo("REJECTED");
+        var log = json(mvc.perform(auth(get("/api/quotations/" + live.get(1) + "/verification-log"), adminToken)).andReturn());
+        assertThat(log.get(0).get("note").asText()).isEqualTo("Merged into quotation #" + live.get(0) + ".");
+        // the merged record can be edited straight away, and edited again with the version that edit returned
+        var e1 = json(mvc.perform(auth(put("/api/quotations/" + live.get(0)), adminToken).contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(m))).andExpect(status().isOk()).andReturn());
+        mvc.perform(auth(put("/api/quotations/" + live.get(0)), adminToken).contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsString(e1))).andExpect(status().isOk());
+        // a rejected record cannot be merged again
+        mvc.perform(auth(post(url), adminToken).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"sourceId\":" + live.get(1) + ",\"version\":" + m.get("version").asLong() + "}")).andExpect(status().isBadRequest());
+    }
+
+    @Test @Order(11)
+    void peopleCanChangeTheirOwnPassword() throws Exception {
+        String url = "/api/auth/password";
+        mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("{\"currentPassword\":\"x\",\"newPassword\":\"y\"}")).andExpect(status().isUnauthorized());
+        mvc.perform(auth(post(url), userToken).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentPassword\":\"wrong-password\",\"newPassword\":\"Brand-New-Pass-9\"}")).andExpect(status().isBadRequest());
+        mvc.perform(auth(post(url), userToken).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentPassword\":\"Clerk-Password-1\",\"newPassword\":\"short\"}")).andExpect(status().isBadRequest());
+        mvc.perform(auth(post(url), userToken).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentPassword\":\"Clerk-Password-1\",\"newPassword\":\"my-clerk-secret-1\"}")).andExpect(status().isBadRequest()); // contains the username
+        mvc.perform(auth(post(url), userToken).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentPassword\":\"Clerk-Password-1\",\"newPassword\":\"Brand-New-Pass-9\"}")).andExpect(status().isOk());
+        assertThat(login("clerk", "Clerk-Password-1")).isNull();
+        assertThat(login("clerk", "Brand-New-Pass-9")).isNotNull();
+    }
 }

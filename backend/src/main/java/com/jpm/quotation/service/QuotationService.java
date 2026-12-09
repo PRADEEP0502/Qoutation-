@@ -17,6 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -140,6 +142,95 @@ public class QuotationService {
         history(q, "REJECT", before);
         verification(q, "REJECTED", note);
         return toDto(q);
+    }
+
+    /**
+     * Joins a quotation that was saved twice (typically the pages of one quotation photographed as separate uploads).
+     * The source's items are appended after the target's, empty fields of the target are filled from the source,
+     * and the larger grand total is kept (a later page carries the full total, an earlier one only a page subtotal).
+     * The source is rejected with a note, never deleted, and the merged record must be approved again by a person.
+     */
+    @Transactional
+    public QuotationDto merge(Long targetId, Long sourceId, long targetVersion) {
+        if (targetId.equals(sourceId)) throw ApiException.bad("Choose a different quotation to merge.");
+        Quotation t = load(targetId), s = load(sourceId);
+        if ("REJECTED".equals(t.getStatus()) || "REJECTED".equals(s.getStatus())) throw ApiException.bad("Rejected quotations cannot be merged.");
+        if (t.getVersion() != targetVersion) throw ApiException.conflict("This quotation was changed by someone else. Reload and try again.");
+        String beforeT = json(toDto(t)), beforeS = json(toDto(s));
+
+        int line = t.getItems().size() + 1;
+        for (QuotationItem from : s.getItems()) {
+            QuotationItem it = new QuotationItem();
+            it.setQuotation(t); it.setLineNo(line++);
+            it.setItemName(from.getItemName()); it.setModelNumber(from.getModelNumber()); it.setBrand(from.getBrand());
+            it.setCapacity(from.getCapacity()); it.setSpecifications(from.getSpecifications()); it.setDescription(from.getDescription());
+            it.setQuantity(from.getQuantity()); it.setUnit(from.getUnit()); it.setUnitRate(from.getUnitRate()); it.setAmount(from.getAmount());
+            t.getItems().add(it);
+        }
+        if (t.getSupplier() == null) t.setSupplier(s.getSupplier());
+        if (t.getQuotationNo() == null) t.setQuotationNo(s.getQuotationNo());
+        if (t.getQuotationDate() == null) t.setQuotationDate(s.getQuotationDate());
+        if (t.getValidityDate() == null) t.setValidityDate(s.getValidityDate());
+        if (t.getReferenceNo() == null) t.setReferenceNo(s.getReferenceNo());
+        if (t.getBasicAmount() == null) t.setBasicAmount(s.getBasicAmount());
+        if (t.getDiscount() == null) t.setDiscount(s.getDiscount());
+        if (t.getGstPercent() == null) t.setGstPercent(s.getGstPercent());
+        if (t.getGstAmount() == null) t.setGstAmount(s.getGstAmount());
+        if (t.getTransportCharges() == null) t.setTransportCharges(s.getTransportCharges());
+        if (t.getInstallationCharges() == null) t.setInstallationCharges(s.getInstallationCharges());
+        if (t.getOtherCharges() == null) t.setOtherCharges(s.getOtherCharges());
+        if (t.getGrandTotal() == null || (s.getGrandTotal() != null && s.getGrandTotal().compareTo(t.getGrandTotal()) > 0)) t.setGrandTotal(s.getGrandTotal());
+        if (t.getPaymentTerms() == null) t.setPaymentTerms(s.getPaymentTerms());
+        if (t.getDeliveryPeriod() == null) t.setDeliveryPeriod(s.getDeliveryPeriod());
+        if (t.getWarranty() == null) t.setWarranty(s.getWarranty());
+        if (t.getInstallationDetails() == null) t.setInstallationDetails(s.getInstallationDetails());
+        if (t.getOtherConditions() == null) t.setOtherConditions(s.getOtherConditions());
+
+        // Remember every page that now belongs to this quotation, so all of them can be opened from the review screen.
+        // A page is listed once, and never when it is this quotation's own page (two quotations can share one page).
+        List<Map<String, String>> pages = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>(List.of(String.valueOf(t.getPage().getId())));
+        List<Map<String, String>> incoming = new ArrayList<>(mergedPages(t));
+        incoming.add(pageRef(s));
+        incoming.addAll(mergedPages(s));
+        for (Map<String, String> p : incoming) if (seen.add(p.get("pageId"))) pages.add(p);
+        // Text values only: numbers can come back from the JSON column as a different Java type, which makes Hibernate
+        // see the record as changed again at commit and bump the version twice (the next save would then report a conflict).
+        t.getFieldMeta().put("_merged_pages", pages);
+        t.getFieldMeta().put("_edited_by_user", true);
+        t.setStatus("NEEDS_REVIEW");
+        t.setUpdatedBy(AuditService.currentUser());
+        indexer.reindex(t);
+        s.setStatus("REJECTED");
+        s.setUpdatedBy(AuditService.currentUser());
+        repo.flush(); // one flush for both records, so the version returned below is the one saved
+
+        history(t, "MERGE", beforeT);
+        verification(t, "MERGED", "Merged quotation #" + s.getId() + " (" + s.getPage().getDocument().getOriginalFilename() + ") into this one.");
+        history(s, "MERGE", beforeS);
+        verification(s, "REJECTED", "Merged into quotation #" + t.getId() + ".");
+        audit.log("MERGE", "quotation", t.getId(), "merged #" + s.getId());
+        return toDto(t);
+    }
+
+    private static List<Map<String, String>> mergedPages(Quotation q) {
+        List<Map<String, String>> out = new ArrayList<>();
+        if (q.getFieldMeta().get("_merged_pages") instanceof List<?> l)
+            for (Object o : l) if (o instanceof Map<?, ?> m) {
+                Map<String, String> copy = new LinkedHashMap<>();
+                m.forEach((k, v) -> copy.put(String.valueOf(k), v == null ? null : String.valueOf(v)));
+                out.add(copy);
+            }
+        return out;
+    }
+
+    private static Map<String, String> pageRef(Quotation q) {
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put("pageId", String.valueOf(q.getPage().getId()));
+        m.put("pageNumber", String.valueOf(q.getPage().getPageNumber()));
+        m.put("documentName", q.getPage().getDocument().getOriginalFilename());
+        m.put("quotationId", String.valueOf(q.getId()));
+        return m;
     }
 
     @Transactional(readOnly = true)

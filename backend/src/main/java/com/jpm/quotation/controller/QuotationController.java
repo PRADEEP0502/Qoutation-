@@ -24,6 +24,7 @@ import java.util.Map;
 @RequestMapping("/api")
 public class QuotationController {
     public record NoteRequest(String note) {}
+    public record MergeRequest(Long sourceId, long version) {}
 
     private final QuotationService quotations;
     private final SearchService search;
@@ -57,6 +58,13 @@ public class QuotationController {
 
     @PostMapping("/quotations/{id}/reject")
     public QuotationDto reject(@PathVariable Long id, @RequestBody(required = false) NoteRequest n) { return quotations.reject(id, n == null ? null : n.note()); }
+
+    /** Appends another quotation (usually another page of the same quotation) to this one; the other is rejected with a note. */
+    @PostMapping("/quotations/{id}/merge")
+    public QuotationDto merge(@PathVariable Long id, @RequestBody MergeRequest r) {
+        if (r == null || r.sourceId() == null) throw com.jpm.quotation.exception.ApiException.bad("Choose the quotation to merge into this one.");
+        return quotations.merge(id, r.sourceId(), r.version());
+    }
 
     @GetMapping("/quotations/{id}/verification-log")
     public List<Map<String, Object>> verificationLog(@PathVariable Long id) { return quotations.verificationLog(id); }

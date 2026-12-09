@@ -96,6 +96,8 @@ export interface Category { id: number; name: string; description?: string; stat
 export interface Book { id: number; categoryId: number; categoryName: string; bookNumber: string; name: string; description?: string; totalPages?: number; status: string; remarks?: string; createdAt: string }
 export interface Item { id?: number | null; lineNo?: number | null; itemName: string | null; modelNumber: string | null; brand: string | null; capacity: string | null
   specifications: string | null; description: string | null; quantity: number | null; unit: string | null; unitRate: number | null; amount: number | null }
+/** A page of another upload that was merged into a quotation (values are text). */
+export interface MergedPage { pageId: string; pageNumber: string; documentName: string; quotationId: string }
 export interface FieldMetaEntry { confidence?: string; needsReview?: boolean; evidence?: string; value?: unknown }
 export interface Quotation {
   id: number; status: Status; version: number; categoryId: number; categoryName: string; bookId: number; bookNumber: string; bookName: string
@@ -135,6 +137,8 @@ export const api = {
   login: (username: string, password: string) =>
     json<{ token: string; username: string; roles: string[] }>('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
   me: () => json<Me>('/api/auth/me'),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    json<{ status: string }>('/api/auth/password', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) }),
 
   categories: () => json<Category[]>('/api/categories'),
   createCategory: (b: { name: string; description?: string }) => json<Category>('/api/categories', { method: 'POST', body: JSON.stringify(b) }),
@@ -154,6 +158,9 @@ export const api = {
     json<Quotation>(`/api/quotations/${id}${qs({ draft })}`, { method: 'PUT', body: JSON.stringify(b) }),
   approve: (id: number, note?: string) => json<Quotation>(`/api/quotations/${id}/approve`, { method: 'POST', body: JSON.stringify({ note }) }),
   reject: (id: number, note?: string) => json<Quotation>(`/api/quotations/${id}/reject`, { method: 'POST', body: JSON.stringify({ note }) }),
+  /** Appends quotation `sourceId` (e.g. another page of the same quotation) to `id`; the source is kept as rejected. */
+  merge: (id: number, sourceId: number, version: number) =>
+    json<Quotation>(`/api/quotations/${id}/merge`, { method: 'POST', body: JSON.stringify({ sourceId, version }) }),
   history: (id: number) => json<Record<string, unknown>[]>(`/api/quotations/${id}/history`),
   verificationLog: (id: number) => json<Record<string, unknown>[]>(`/api/quotations/${id}/verification-log`),
 

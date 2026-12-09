@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, CheckCircle2, Download, FileImage, FileWarning, Plus, RotateCw, Save, Scale, Trash2, TriangleAlert, XCircle, ZoomIn, ZoomOut } from 'lucide-react'
-import { api, downloadFile, useAuthBlob, useLoad, type FieldMetaEntry, type Item, type Quotation, type QuotationUpdate } from '@/services/api'
+import { ArrowLeft, CheckCircle2, Download, FileImage, FileWarning, Merge, Plus, RotateCw, Save, Scale, Trash2, TriangleAlert, XCircle, ZoomIn, ZoomOut } from 'lucide-react'
+import { api, downloadFile, useAuthBlob, useLoad, type FieldMetaEntry, type Item, type MergedPage, type Quotation, type QuotationUpdate } from '@/services/api'
+import MergeDialog from '@/components/MergeDialog'
 import { Async, Notice, PageHeader, StatusBadge } from '@/components/ui'
 import { cn, download, fmtDate, toCsv } from '@/lib/format'
 
@@ -58,14 +59,20 @@ export default function QuotationDetail() {
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null)
   const [zoom, setZoom] = useState(1)
   const [showDoc, setShowDoc] = useState(false) // phones: the original page is collapsed until asked for
+  const [merging, setMerging] = useState(false)
+  const [viewPage, setViewPage] = useState<number | null>(null) // which page image is shown (merged quotations have several)
 
   useEffect(() => {
     if (!q) return
     setForm(toForm(q)); setRows(q.items.map(toItemForm)); setTouched(new Set()); setStructure(false); setChecked(false)
   }, [q?.id, q?.version]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const img = useAuthBlob(q ? `/api/documents/pages/${q.pageId}/image` : null)
   const meta = (q?.fieldMeta ?? {}) as Record<string, FieldMetaEntry | string[]>
+  const pages = q ? [{ pageId: q.pageId, label: `${q.documentName} · page ${q.pageNumber}` },
+    ...((meta['_merged_pages'] as unknown as MergedPage[] | undefined) ?? []).map(p => ({ pageId: Number(p.pageId), label: `${p.documentName} · page ${p.pageNumber}` }))]
+    .filter((p, i, all) => all.findIndex(x => x.pageId === p.pageId) === i) : []
+  const shown = pages.find(p => p.pageId === viewPage) ?? pages[0]
+  const img = useAuthBlob(shown ? `/api/documents/pages/${shown.pageId}/image` : null)
   const issues = (meta['_issues'] as string[] | undefined) ?? []
   const flagOf = (k: string | undefined, touchKey: string): Flag => {
     if (!k || touched.has(touchKey)) return undefined
@@ -120,6 +127,10 @@ export default function QuotationDetail() {
     const note = prompt('Reason for rejecting (optional):')
     if (note === null) return
     void run('reject', () => api.reject(q.id, note || undefined), 'Rejected. It will not appear in search or reports.')
+  }
+  const openMerge = () => {
+    if (touched.size > 0 && !confirm('You have unsaved edits on this screen. Merging reloads the quotation and they will be lost. Continue?')) return
+    setMerging(true)
   }
   const retryAi = () => {
     if (!confirm('Run AI extraction again for this page? Unsaved edits on this screen will be lost.')) return
@@ -179,7 +190,7 @@ export default function QuotationDetail() {
         {/* original document */}
         <section className={cn('card max-h-[75vh] flex-col self-start lg:sticky lg:top-24 lg:max-h-[80vh] lg:flex', showDoc ? 'flex' : 'hidden')}>
           <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-            <h2 className="text-sm font-semibold text-ink">Original · {q.documentName} · page {q.pageNumber}</h2>
+            <h2 className="min-w-0 truncate text-sm font-semibold text-ink">Original · {shown?.label}</h2>
             <div className="flex items-center gap-1">
               <button className="btn-ghost p-1.5" aria-label="Zoom out" onClick={() => setZoom(z => Math.max(0.5, z - 0.25))}><ZoomOut size={15} /></button>
               <span className="w-10 text-center text-xs text-mute">{Math.round(zoom * 100)}%</span>
@@ -187,8 +198,17 @@ export default function QuotationDetail() {
               <button className="btn-ghost px-2 py-1 text-xs" onClick={() => void downloadFile(`/api/documents/${q.documentId}/file?download=true`, q.documentName)}>File</button>
             </div>
           </div>
+          {pages.length > 1 && (
+            <div className="flex gap-1 overflow-x-auto border-b border-line px-3 py-2" role="tablist" aria-label="Pages of this quotation">
+              {pages.map((p, i) => (
+                <button key={p.pageId} role="tab" aria-selected={p.pageId === shown?.pageId} title={p.label}
+                  className={cn('whitespace-nowrap rounded-full px-3 py-1 text-xs', p.pageId === shown?.pageId ? 'bg-ink text-page' : 'text-soft hover:bg-hover')}
+                  onClick={() => setViewPage(p.pageId)}>Page {i + 1}</button>
+              ))}
+            </div>
+          )}
           <div className="min-h-[300px] flex-1 overflow-auto bg-sunken p-2">
-            {img.url && <img src={img.url} alt={`Page ${q.pageNumber} of ${q.documentName}`} style={{ width: `${zoom * 100}%`, maxWidth: 'none' }} />}
+            {img.url && <img src={img.url} alt={`Original: ${shown?.label}`} style={{ width: `${zoom * 100}%`, maxWidth: 'none' }} />}
             {!img.url && !sourceIsPdfOnly && <p className="p-8 text-center text-sm text-mute">Loading page…</p>}
             {sourceIsPdfOnly && (
               <div className="grid place-items-center p-10 text-center text-sm text-mute"><div><FileWarning className="mx-auto mb-2" size={30} />The page image is not available. Use “File” to open the original upload.</div></div>
@@ -249,12 +269,13 @@ export default function QuotationDetail() {
                   I checked these values against the original page.
                 </label>
               )}
-              <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
-                <button className="btn-primary col-span-3 sm:col-span-1" disabled={!!busy || invalid.length > 0 || (pending && !checked)} onClick={approve}>
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                <button className="btn-primary col-span-2 sm:col-span-1" disabled={!!busy || invalid.length > 0 || (pending && !checked)} onClick={approve}>
                   <CheckCircle2 size={16} /> {pending ? 'Approve & Save' : 'Save changes & re-approve'}
                 </button>
                 <button className="btn-ghost px-2 text-[13px] sm:px-4 sm:text-sm" disabled={!!busy || invalid.length > 0} onClick={saveDraft}><Save size={16} /> Save as Draft</button>
                 <button className="btn-ghost px-2 text-[13px] sm:px-4 sm:text-sm" disabled={!!busy} onClick={retryAi}><RotateCw size={16} /> Retry AI</button>
+                <button className="btn-ghost px-2 text-[13px] sm:px-4 sm:text-sm" disabled={!!busy} onClick={openMerge}><Merge size={16} /> Merge</button>
                 <button className="btn-ghost px-2 text-[13px] text-red-600 sm:ml-auto sm:px-4 sm:text-sm" disabled={!!busy} onClick={reject}><XCircle size={16} /> Reject</button>
               </div>
               {!pending && <p className="hidden text-xs text-mute sm:block">Editing a verified record sends it back to “Needs review” until it is approved again.</p>}
@@ -272,6 +293,11 @@ export default function QuotationDetail() {
           </section>
         </div>
       </div>
+      {merging && <MergeDialog target={q} onClose={() => setMerging(false)} onMerged={m => {
+        setMerging(false); setViewPage(null)
+        setMsg({ tone: 'ok', text: `Merged. This quotation now has ${m.items.length} items. Check it against every page, then approve.` })
+        reload()
+      }} />}
     </div>
   )
 }
