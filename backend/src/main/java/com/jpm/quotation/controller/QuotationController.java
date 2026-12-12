@@ -41,8 +41,8 @@ public class QuotationController {
     // ----- quotations -----
     @GetMapping("/quotations")
     public Page<QuotationDto> list(@RequestParam(required = false) String status, @RequestParam(required = false) Long bookId,
-                                   @RequestParam(required = false) Long categoryId, Pageable p) {
-        return quotations.list(status, bookId, categoryId, p);
+                                   @RequestParam(required = false) Long categoryId, @RequestParam(required = false) Long supplierId, Pageable p) {
+        return quotations.list(status, bookId, categoryId, supplierId, p);
     }
 
     @GetMapping("/quotations/{id}")
@@ -90,6 +90,25 @@ public class QuotationController {
     public List<Map<String, Object>> suppliers(@RequestParam(required = false) String q) {
         return jdbc.queryForList("select id, name, address, phone, email, gstin from suppliers where (?::text is null or lower(name) like lower('%' || ?::text || '%')) order by name limit 200",
                 blank(q), blank(q));
+    }
+
+    /** Suppliers that have at least one quotation that is not rejected, with how many bills and their combined grand total. */
+    private static final String SUPPLIER_SUMMARY = "select s.id, s.name, s.address, s.phone, s.email, s.gstin, "
+            + "count(q.id) as \"bills\", count(q.id) filter (where q.status = 'VERIFIED') as \"verified\", "
+            + "count(q.id) filter (where q.status in ('DRAFT', 'NEEDS_REVIEW')) as \"pending\", "
+            + "sum(q.grand_total) as \"total\", min(q.quotation_date) as \"firstDate\", max(q.quotation_date) as \"lastDate\" "
+            + "from suppliers s join quotations q on q.supplier_id = s.id and q.active and q.status <> 'REJECTED' ";
+
+    @GetMapping("/suppliers/summary")
+    public List<Map<String, Object>> supplierSummary() {
+        return jdbc.queryForList(SUPPLIER_SUMMARY + "group by s.id order by lower(s.name)");
+    }
+
+    @GetMapping("/suppliers/{id}")
+    public Map<String, Object> supplier(@PathVariable Long id) {
+        var rows = jdbc.queryForList(SUPPLIER_SUMMARY + "where s.id = ? group by s.id", id);
+        if (rows.isEmpty()) throw com.jpm.quotation.exception.ApiException.notFound("Supplier");
+        return rows.get(0);
     }
 
     /** Distinct machine / material names across all quotations, for autocomplete. */

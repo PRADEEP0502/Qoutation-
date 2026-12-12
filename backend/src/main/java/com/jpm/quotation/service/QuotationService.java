@@ -58,8 +58,8 @@ public class QuotationService {
     }
 
     @Transactional(readOnly = true)
-    public Page<QuotationDto> list(String status, Long bookId, Long categoryId, Pageable p) {
-        return repo.list(status, bookId, categoryId, p).map(QuotationService::toDto);
+    public Page<QuotationDto> list(String status, Long bookId, Long categoryId, Long supplierId, Pageable p) {
+        return repo.list(status, bookId, categoryId, supplierId, p).map(QuotationService::toDto);
     }
 
     @Transactional(readOnly = true)

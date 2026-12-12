@@ -14,6 +14,7 @@ import UploadPage from '@/pages/Upload'
 import ReviewQueue from '@/pages/ReviewQueue'
 import SearchPage from '@/pages/Search'
 import QuotationDetail from '@/pages/QuotationDetail'
+import Suppliers from '@/pages/Suppliers'
 import RateHistory from '@/pages/RateHistory'
 import Comparison from '@/pages/Comparison'
 import Reports from '@/pages/Reports'
@@ -30,6 +31,7 @@ function Gate(): ReactNode {
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<Dashboard />} />
+          <Route path="suppliers" element={<Suppliers />} />
           <Route path="books" element={<Books />} />
           <Route path="categories" element={<Categories />} />
           <Route path="upload" element={<UploadPage />} />

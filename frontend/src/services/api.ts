@@ -130,6 +130,9 @@ export interface Dashboard {
 export interface PageJob { id: number; pageNumber: number; status: string; attempts: number; error: string; hasImage: boolean }
 export interface JobView { id: number; documentId: number; status: string; totalPages: number; processedPages: number; failedPages: number; attempts: number; error: string }
 export interface DocView { id: number; bookId: number; filename: string; kind: string; source: string; sizeBytes: number; pageCount: number; status: string; uploadedAt: string }
+/** A supplier with a count of its bills that are not rejected, and their combined grand total. */
+export interface SupplierSummary { id: number; name: string; address: string | null; phone: string | null; email: string | null; gstin: string | null
+  bills: number; verified: number; pending: number; total: number | null; firstDate: string | null; lastDate: string | null }
 export interface Me { username: string; fullName: string; roles: string[] }
 
 // ---------- endpoints ----------
@@ -168,6 +171,9 @@ export const api = {
   verificationLog: (id: number) => json<Record<string, unknown>[]>(`/api/quotations/${id}/verification-log`),
 
   search: (p: Record<string, string | number | boolean | undefined>) => json<SearchResponse>(`/api/search${qs(p)}`),
+  supplierSummary: () => json<SupplierSummary[]>('/api/suppliers/summary'),
+  /** Every quotation (all statuses) for the bills register; the API caps one page at 2000, far above this library's size. */
+  allQuotations: () => json<Page<Quotation>>(`/api/quotations${qs({ size: 2000, sort: 'id,desc' })}`).then(p => p.content),
   suppliers: (q?: string) => json<{ id: number; name: string }[]>(`/api/suppliers${qs({ q })}`),
   itemNames: (q?: string) => json<string[]>(`/api/items${qs({ q })}`),
   rateHistory: (item: string, supplierId?: number, includeUnverified = false) =>

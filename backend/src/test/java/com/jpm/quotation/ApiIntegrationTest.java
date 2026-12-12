@@ -356,4 +356,28 @@ class ApiIntegrationTest {
         mvc.perform(auth(put("/api/categories/" + other.get("id").asLong()), adminToken).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"plant machinery\"}")).andExpect(status().isConflict());
     }
+
+    @Test @Order(13)
+    void suppliersListTheirBillsWithTotals() throws Exception {
+        long sid = jdbc.queryForObject("select supplier_id from quotations where active and status <> 'REJECTED' and supplier_id is not null "
+                + "group by supplier_id order by count(*) desc limit 1", Long.class);
+        long bills = jdbc.queryForObject("select count(*) from quotations where active and status <> 'REJECTED' and supplier_id=" + sid, Long.class);
+        long rejected = jdbc.queryForObject("select count(*) from quotations where status = 'REJECTED' and supplier_id=" + sid, Long.class);
+
+        var list = json(mvc.perform(auth(get("/api/suppliers/summary"), userToken)).andExpect(status().isOk()).andReturn());
+        assertThat(list.isArray()).isTrue();
+        com.fasterxml.jackson.databind.JsonNode row = null;
+        for (var r : list) if (r.get("id").asLong() == sid) row = r;
+        assertThat(row).isNotNull();
+        assertThat(row.get("bills").asLong()).isEqualTo(bills); // rejected (merged) copies are not counted
+
+        var one = json(mvc.perform(auth(get("/api/suppliers/" + sid), userToken)).andExpect(status().isOk()).andReturn());
+        assertThat(one.get("name").asText()).isEqualTo(row.get("name").asText());
+        mvc.perform(auth(get("/api/suppliers/999999"), userToken)).andExpect(status().isNotFound());
+
+        var page = json(mvc.perform(auth(get("/api/quotations").param("supplierId", String.valueOf(sid)).param("size", "500"), userToken))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(page.get("totalElements").asLong()).isEqualTo(bills + rejected);
+        for (var q : page.get("content")) assertThat(q.get("supplierId").asLong()).isEqualTo(sid);
+    }
 }

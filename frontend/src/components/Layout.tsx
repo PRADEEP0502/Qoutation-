@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, BookOpen, Layers, Upload, Search, TrendingUp, Scale, FileBarChart, Settings,
-  Menu, X, Camera, Files, Sparkles, ClipboardCheck, LogOut, Plus,
+  Menu, X, Camera, Files, Sparkles, ClipboardCheck, LogOut, Plus, Store,
 } from 'lucide-react'
 import { cn } from '@/lib/format'
 import { useAuth } from '@/auth'
@@ -10,6 +10,7 @@ import { ThemeToggle } from '@/theme'
 
 const nav = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/suppliers', label: 'Suppliers & Bills', icon: Store },
   { to: '/books', label: 'Quotation Books', icon: BookOpen },
   { to: '/categories', label: 'Categories', icon: Layers },
   { to: '/upload', label: 'Upload', icon: Upload, children: [
