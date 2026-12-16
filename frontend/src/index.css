@@ -3,24 +3,26 @@
 @tailwind utilities;
 
 @layer base {
+  /* Warm paper, graphite ink and the logo red. */
   :root {
-    --ink: 32 32 32; --soft: 68 68 68; --mute: 119 119 119; --line: 232 229 222;
-    --surface: 255 255 255; --page: 247 247 245; --sunken: 241 239 233; --hover: 250 248 242; --brand: 18 19 20; --brand-deep: 18 19 20;
+    --ink: 20 22 26; --soft: 62 65 72; --mute: 118 117 112; --line: 221 214 200;
+    --surface: 255 253 248; --page: 243 240 232; --sunken: 236 231 220; --hover: 249 245 236;
+    --brand: 214 18 26; --brand-deep: 176 14 22;
     color-scheme: light;
   }
   .dark {
-    --ink: 241 239 233; --soft: 214 210 198; --mute: 154 150 139; --line: 62 62 62;
-    --surface: 33 33 33; --page: 20 20 20; --sunken: 44 44 44; --hover: 40 40 40; --brand: 241 239 233; --brand-deep: 241 239 233;
+    --ink: 242 239 232; --soft: 205 201 192; --mute: 141 138 132; --line: 46 49 55;
+    --surface: 23 25 29; --page: 13 14 17; --sunken: 31 34 39; --hover: 28 31 35;
+    --brand: 236 38 46; --brand-deep: 255 120 120;
     color-scheme: dark;
   }
   /* status colours that are too dark to read on a dark surface */
   .dark .text-amber-700, .dark .text-amber-800 { color: #E8B94E; }
   .dark .text-red-600 { color: #F28B82; }
   .dark .text-emerald-700 { color: #6EE7B7; }
-  .dark ::selection { background: rgba(255,255,255,.22); }
-  /* filled ink surfaces flip to warm white in dark mode, so their text must flip to dark */
-  .dark .bg-brand { color: rgb(18 19 20); }
-  .dark * { scrollbar-color: #4a4a4a transparent; }
+  .dark ::selection { background: rgba(236,38,46,.35); }
+  .bg-brand { color: #fff; }
+  .dark * { scrollbar-color: #3a3d44 transparent; }
   body { transition: background-color .25s ease, color .25s ease; }
 }
 
@@ -28,32 +30,45 @@
   html, body, #root { height: 100%; }
   body {
     @apply bg-page text-ink font-sans antialiased;
-    font-feature-settings: 'cv11', 'ss03', 'calt';
-    background-image: radial-gradient(900px 380px at 100% -80px, rgba(18,19,20,.035), transparent 70%);
-    background-repeat: no-repeat;
+    font-feature-settings: 'cv11', 'ss01', 'ss03', 'calt', 'tnum';
+    /* a faint drafting-paper dot grid with a soft red glow in the corner */
+    background-image:
+      radial-gradient(1100px 420px at 105% -120px, rgba(214,18,26,.07), transparent 70%),
+      radial-gradient(rgba(20,22,26,.07) 1px, transparent 1.2px);
+    background-size: auto, 22px 22px;
+    background-attachment: fixed;
   }
-  .dark body { background-image: radial-gradient(900px 380px at 100% -80px, rgba(255,255,255,.03), transparent 70%); }
-  h1, h2, h3 { letter-spacing: -0.015em; }
+  .dark body {
+    background-image:
+      radial-gradient(1100px 420px at 105% -120px, rgba(236,38,46,.10), transparent 70%),
+      radial-gradient(rgba(255,255,255,.045) 1px, transparent 1.2px);
+  }
+  /* every heading is set in capitals in the wide display face */
+  h1, h2, h3 {
+    font-family: theme('fontFamily.display'); font-stretch: 112%; text-transform: uppercase;
+    letter-spacing: .03em; font-weight: 750; line-height: 1.15;
+  }
+  h1 { letter-spacing: .015em; font-weight: 800; }
   /* grid/flex children default to min-width:auto and refuse to shrink below their content, which pushes long text off the screen */
   .grid > * { min-width: 0; }
   html, body { overflow-x: hidden; }
   svg.lucide { stroke-width: 1.75; }
-  ::selection { background: rgba(18,19,20,.14); }
-  * { scrollbar-width: thin; scrollbar-color: #d6d1c4 transparent; }
+  ::selection { background: rgba(214,18,26,.16); }
+  * { scrollbar-width: thin; scrollbar-color: #cfc6b4 transparent; }
 }
 @layer components {
-  .card { @apply rounded-2xl border border-line/70 bg-surface shadow-card; }
-  .dark .card { box-shadow: 0 0 0 1px rgba(255,255,255,.025) inset, 0 16px 36px -16px rgba(0,0,0,.7); }
-  .input { @apply min-h-[2.5rem] w-full rounded-xl border border-line bg-surface px-3.5 py-2 text-sm text-ink transition placeholder:text-mute focus:border-brand/50 focus:outline-none focus:ring-4 focus:ring-brand/[.07]; }
-  .label { @apply mb-1.5 block text-[11px] font-semibold uppercase tracking-[.08em] text-mute; }
-  .btn { @apply inline-flex min-h-[2.5rem] items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-40; }
-  .btn-primary { @apply btn text-white; background: linear-gradient(180deg, #2C2D31 0%, #0E0F10 100%);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 1px 2px rgba(60,40,0,.28); }
-  .btn-primary:hover:not(:disabled) { filter: brightness(1.15); }
-  .dark .btn-primary { background: linear-gradient(180deg, #FFFFFF 0%, #E6E3DB 100%); color: #121314;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 1px 2px rgba(0,0,0,.4); }
-  .dark .btn-primary:hover:not(:disabled) { filter: brightness(.95); }
-  .btn-ghost { @apply btn border border-line bg-surface text-soft shadow-sm hover:border-brand/60 hover:text-brand-deep; }
-  .th { @apply bg-sunken/40 px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[.08em] text-mute; }
+  /* graphite sidebar with a faint red glow at the foot */
+  .sidebar { background: radial-gradient(420px 300px at 0% 105%, rgba(224,7,16,.22), transparent 70%), linear-gradient(180deg, #131519 0%, #0B0C0F 100%); }
+  .card { @apply rounded-2xl border border-line bg-surface shadow-card; }
+  .dark .card { box-shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 18px 40px -20px rgba(0,0,0,.8); }
+  .input { @apply min-h-[2.5rem] w-full rounded-lg border border-line bg-surface px-3.5 py-2 text-sm text-ink transition placeholder:text-mute focus:border-brand/60 focus:outline-none focus:ring-4 focus:ring-brand/10; }
+  .label { @apply mb-1.5 block font-display text-[10.5px] font-bold uppercase tracking-[.14em] text-mute; font-stretch: 112%; }
+  .btn { @apply inline-flex min-h-[2.5rem] items-center justify-center gap-2 rounded-lg px-3.5 py-2 font-display text-[11.5px] font-bold uppercase tracking-[.07em] transition disabled:cursor-not-allowed disabled:opacity-40; font-stretch: 100%; }
+  .btn-primary { @apply btn text-white; background: linear-gradient(180deg, #EB2630 0%, #C10F17 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 1px 2px rgba(120,8,12,.35), 0 8px 18px -8px rgba(214,18,26,.55); }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.07); transform: translateY(-1px); }
+  .btn-primary:active:not(:disabled) { transform: translateY(0); }
+  .btn-ghost { @apply btn border border-line bg-surface text-soft shadow-sm hover:border-brand/50 hover:text-brand-deep; }
+  .th { @apply bg-sunken/60 px-4 py-3 text-left font-display text-[10.5px] font-bold uppercase tracking-[.13em] text-mute; font-stretch: 112%; }
   .td { @apply px-4 py-3.5 text-sm tabular-nums; }
 }

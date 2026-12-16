@@ -30,8 +30,8 @@ function Logo() {
     <div className="flex items-center gap-3 px-2">
       <img src="/logo.png" alt="Junior Processing Mill" className="h-11 w-11 shrink-0 rounded-full bg-white object-contain shadow-card ring-1 ring-white/20" />
       <div className="leading-tight">
-        <div className="whitespace-nowrap text-[13.5px] font-semibold tracking-tight text-white">Junior Processing Mill</div>
-        <div className="text-xs text-[#b5b0a4]">AI Quotation Library</div>
+        <div className="font-display text-[13px] font-extrabold uppercase leading-[1.1] tracking-[.04em] text-white" style={{ fontStretch: '96%' }}>Junior<br />Processing Mill</div>
+        <div className="mt-1 whitespace-nowrap font-display text-[9.5px] font-semibold uppercase tracking-[.18em] text-[#ff8a80]" style={{ fontStretch: '105%' }}>AI Quotation Library</div>
       </div>
     </div>
   )
@@ -48,13 +48,14 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             <NavLink
               to={n.to} end={n.end} onClick={onNavigate}
               className={({ isActive }) => cn(
-                'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all duration-200 hover:translate-x-0.5',
-                isActive && !n.children ? 'bg-gradient-to-r from-white/[.12] to-white/[.03] font-medium text-white shadow-[inset_3px_0_0_#E00710]' : 'text-[#d8d4c8] hover:bg-white/5 hover:text-white')}
+                'flex items-center gap-3 rounded-lg px-3 py-2.5 font-display text-[11.5px] font-semibold uppercase tracking-[.11em] transition-all duration-200 hover:translate-x-0.5',
+                isActive && !n.children ? 'bg-gradient-to-r from-[#E00710]/25 to-white/[.02] text-white shadow-[inset_3px_0_0_#E00710]' : 'text-[#c9c5bc] hover:bg-white/5 hover:text-white')}
+              style={{ fontStretch: '110%' }}
             >
-              <n.icon size={18} /> {n.label}
+              <n.icon size={17} /> {n.label}
             </NavLink>
             {n.children && (
-              <div className="ml-5 mt-1 space-y-0.5 border-l border-line pl-3">
+              <div className="ml-5 mt-1 space-y-0.5 border-l border-white/10 pl-3">
                 {n.children.map(c => (
                   <NavLink key={c.to} to={c.to} onClick={onNavigate}
                     className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs text-[#b5b0a4] hover:text-brand-soft">
@@ -66,7 +67,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           </div>
         ))}
       </nav>
-      <div className="rounded-xl border border-white/15 p-3 text-xs">
+      <div className="rounded-xl border border-white/10 bg-white/[.03] p-3 text-xs">
         <div className="flex items-center gap-2 text-[#d8d4c8]"><Sparkles size={14} className="text-accent-soft" /> AI extraction</div>
         <div className="mt-1 text-[#b5b0a4]">Signed in as {me?.username}</div>
         <button onClick={logout} className="mt-2 flex items-center gap-1.5 text-[#d8d4c8] hover:text-brand-soft"><LogOut size={14} /> Sign out</button>
@@ -102,12 +103,12 @@ export default function Layout(): ReactNode {
   const { me } = useAuth()
   return (
     <div className="flex h-full">
-      <aside className="hidden w-64 shrink-0 border-r border-white/5 bg-charcoal lg:block"><Sidebar /></aside>
+      <aside className="sidebar hidden w-64 shrink-0 border-r border-white/5 lg:block"><Sidebar /></aside>
 
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden" onClick={() => setOpen(false)}>
           <div className="absolute inset-0 bg-black/40" />
-          <aside className="relative h-full w-72 border-r bg-charcoal" onClick={e => e.stopPropagation()}>
+          <aside className="sidebar relative h-full w-72 border-r border-white/5" onClick={e => e.stopPropagation()}>
             <button className="absolute right-3 top-3 text-[#d8d4c8]" onClick={() => setOpen(false)} aria-label="Close menu"><X size={20} /></button>
             <Sidebar onNavigate={() => setOpen(false)} />
           </aside>

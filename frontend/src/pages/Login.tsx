@@ -56,7 +56,7 @@ export default function Login() {
       <section className="relative hidden flex-col justify-between overflow-hidden bg-charcoal p-10 lg:flex">
         <div className="flex items-center gap-3">
           <img src="/logo.png" alt="Junior Processing Mill" className="h-12 w-12 shrink-0 rounded-full bg-white object-contain shadow-card ring-1 ring-white/20" />
-          <div className="leading-tight"><div className="font-semibold text-white">Junior Processing Mill</div><div className="text-xs text-[#b5b0a4]">AI Quotation Library</div></div>
+          <div className="leading-tight"><div className="font-display text-[15px] font-extrabold uppercase tracking-[.05em] text-white">Junior Processing Mill</div><div className="mt-1 font-display text-[10px] font-semibold uppercase tracking-[.2em] text-[#ff8a80]">AI Quotation Library</div></div>
         </div>
         <ScanArt />
         <div className="animate-in" style={d(200)}>
@@ -70,7 +70,7 @@ export default function Login() {
         <form onSubmit={submit} className="card animate-pop w-full max-w-sm space-y-4 p-7">
           <div className="lg:hidden flex items-center gap-3">
             <img src="/logo.png" alt="Junior Processing Mill" className="h-12 w-12 shrink-0 rounded-full bg-white object-contain shadow-card ring-1 ring-white/20" />
-            <div className="font-semibold text-ink">AI Quotation Library</div>
+            <div className="font-display text-[13px] font-extrabold uppercase tracking-[.08em] text-ink">AI Quotation Library</div>
           </div>
           <div>
             <h1 className="text-xl font-semibold text-ink">Welcome back</h1>

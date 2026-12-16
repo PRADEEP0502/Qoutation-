@@ -8,7 +8,7 @@ const current = (): Theme => (document.documentElement.classList.contains('dark'
 
 function apply(t: Theme) {
   document.documentElement.classList.toggle('dark', t === 'dark')
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#0B0B0C' : '#121314')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#0D0E11' : '#131519')
 }
 
 export function useTheme(): [Theme, () => void] {
