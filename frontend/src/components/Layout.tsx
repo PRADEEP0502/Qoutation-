@@ -28,10 +28,10 @@ const nav = [
 function Logo() {
   return (
     <div className="flex items-center gap-3 px-2">
-      <img src="/logo.png" alt="Junior Processing Mill" className="h-11 w-11 shrink-0 rounded-full bg-white object-contain shadow-card ring-1 ring-white/20" />
+      <img src="/icon-192.png" alt="Quotation Library" className="h-12 w-12 shrink-0 object-contain drop-shadow-[0_6px_14px_rgba(224,7,16,.35)]" />
       <div className="leading-tight">
-        <div className="font-display text-[13px] font-extrabold uppercase leading-[1.1] tracking-[.04em] text-white" style={{ fontStretch: '96%' }}>Junior<br />Processing Mill</div>
-        <div className="mt-1 whitespace-nowrap font-display text-[9.5px] font-semibold uppercase tracking-[.18em] text-[#ff8a80]" style={{ fontStretch: '105%' }}>AI Quotation Library</div>
+        <div className="font-display text-[14px] font-extrabold uppercase leading-[1.05] tracking-[.05em] text-white" style={{ fontStretch: '100%' }}>Quotation<br />Library</div>
+        <div className="mt-1 whitespace-nowrap font-display text-[9.5px] font-semibold uppercase tracking-[.16em] text-[#ff8a80]" style={{ fontStretch: '100%' }}>Junior Processing Mill</div>
       </div>
     </div>
   )
