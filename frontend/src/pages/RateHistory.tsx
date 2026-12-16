@@ -5,6 +5,19 @@ import { Async, Badge, Empty, PageHeader, StatusBadge } from '@/components/ui'
 import { fmtDate, inr } from '@/lib/format'
 
 const COLORS = ['#E00710', '#6E8FA3', '#B5651D', '#8A8A8A', '#7BA37B', '#A57BB5'] // readable on light and dark
+const DAY = 86400000
+
+/** About five evenly spaced, round axis values (1, 2, 2.5 or 5 × 10ⁿ apart) that cover lo..hi. */
+function niceTicks(lo: number, hi: number) {
+  if (hi - lo < 1e-9) { const pad = Math.max(Math.abs(hi) * 0.1, 1); lo -= pad; hi += pad }
+  const raw = (hi - lo) / 4, mag = 10 ** Math.floor(Math.log10(raw))
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(st => st >= raw)!
+  const start = Math.floor(lo / step) * step, end = Math.ceil(hi / step) * step
+  const ticks: number[] = []
+  for (let v = start; v <= end + step / 2; v += step) ticks.push(Number(v.toFixed(10)))
+  return { ticks, lo: start, hi: end, decimals: step < 1 ? Math.min(2, Math.ceil(-Math.log10(step))) : 0 }
+}
+const axisMoney = (v: number, decimals: number) => '₹ ' + v.toLocaleString('en-IN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
 
 export default function RateHistory() {
   const [params, setParams] = useSearchParams()
@@ -22,11 +35,24 @@ export default function RateHistory() {
 
   const W = 720, H = 260, P = { l: 70, r: 16, t: 16, b: 32 }
   const times = priced.map(p => new Date(p.date).getTime())
-  const t0 = Math.min(...times), t1 = Math.max(...times)
-  const vLo = priced.length ? Math.min(...priced.map(p => p.rate)) * 0.95 : 0
-  const vHi = priced.length ? Math.max(...priced.map(p => p.rate)) * 1.05 : 1
+  const first = Math.min(...times), last = Math.max(...times)
+  // keep points off the edges; when every quotation has the same date, centre them on a 30-day window
+  const span = last - first
+  const t0 = span ? first - span * 0.05 : first - 15 * DAY, t1 = span ? last + span * 0.05 : last + 15 * DAY
+  const yAxis = niceTicks(priced.length ? Math.min(...priced.map(p => p.rate)) : 0, priced.length ? Math.max(...priced.map(p => p.rate)) : 1)
+  const vLo = yAxis.lo, vHi = yAxis.hi
   const x = (t: number) => P.l + ((t - t0) / (t1 - t0 || 1)) * (W - P.l - P.r)
   const y = (v: number) => H - P.b - ((v - vLo) / (vHi - vLo || 1)) * (H - P.t - P.b)
+  // date labels: one per distinct label text, so the same date is never printed on top of itself
+  const dateFmt = (t: number) => new Date(t).toLocaleDateString('en-GB', span < 120 * DAY ? { day: 'numeric', month: 'short', year: '2-digit' } : { month: 'short', year: '2-digit' })
+  // label the real quotation dates (up to five), skipping any that would sit on top of the previous label
+  const dates = [...new Set(times)].sort((a, b) => a - b)
+  const picked = dates.length <= 5 ? dates : [0, 1, 2, 3, 4].map(k => dates[Math.round(k * (dates.length - 1) / 4)])
+  const xTicks: { t: number; label: string }[] = []
+  for (const t of picked) {
+    const prev = xTicks[xTicks.length - 1]
+    if (!prev || (x(t) - x(prev.t) > 70 && dateFmt(t) !== prev.label)) xTicks.push({ t, label: dateFmt(t) })
+  }
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -57,20 +83,20 @@ export default function RateHistory() {
             {priced.length < 2 ? <p className="text-sm text-mute">At least two dated, priced quotations are needed to draw a trend.</p> : (
               <>
                 <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Price history chart">
-                  {[0, 0.25, 0.5, 0.75, 1].map(f => {
-                    const v = vLo + (vHi - vLo) * f
-                    return <g key={f}><line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} className="stroke-line" />
-                      <text x={P.l - 8} y={y(v)} textAnchor="end" dominantBaseline="central" fontSize="11" className="fill-mute">{inr(Math.round(v))}</text></g>
-                  })}
-                  {[t0, (t0 + t1) / 2, t1].map((t, i) => (
-                    <text key={i} x={x(t)} y={H - 10} textAnchor={i === 0 ? 'start' : i === 2 ? 'end' : 'middle'} fontSize="11" className="fill-mute">
-                      {new Date(t).toLocaleDateString('en-GB', { month: 'short', year: '2-digit' })}</text>
+                  {yAxis.ticks.map(v => (
+                    <g key={v}><line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} className="stroke-line" />
+                      <text x={P.l - 8} y={y(v)} textAnchor="end" dominantBaseline="central" fontSize="11" className="fill-mute">{axisMoney(v, yAxis.decimals)}</text></g>
+                  ))}
+                  {xTicks.map(({ t, label }) => (
+                    <text key={label} x={x(t)} y={H - 10} textAnchor="middle" fontSize="11" className="fill-mute">{label}</text>
                   ))}
                   {suppliers.map((sup, i) => {
                     const pts = priced.filter(p => (p.supplier ?? 'Unknown') === sup).sort((a, b) => a.date.localeCompare(b.date))
                     const c = COLORS[i % COLORS.length]
+                    // the line joins the average rate of each date; quotations on the same date are shown as separate dots only
+                    const byDate = [...new Set(pts.map(p => p.date))].map(dt => { const r = pts.filter(p => p.date === dt).map(p => p.rate); return [dt, r.reduce((a, b) => a + b, 0) / r.length] as const })
                     return <g key={sup}>
-                      <polyline fill="none" stroke={c} strokeWidth="2" points={pts.map(p => `${x(new Date(p.date).getTime())},${y(p.rate)}`).join(' ')} />
+                      {byDate.length > 1 && <polyline fill="none" stroke={c} strokeWidth="2" points={byDate.map(([dt, v]) => `${x(new Date(dt).getTime())},${y(v)}`).join(' ')} />}
                       {pts.map(p => <circle key={p.quotationId + p.date} cx={x(new Date(p.date).getTime())} cy={y(p.rate)} r="4" fill={c}><title>{`${sup} · ${fmtDate(p.date)} · ${inr(p.rate)}`}</title></circle>)}
                     </g>
                   })}
