@@ -380,4 +380,52 @@ class ApiIntegrationTest {
         assertThat(page.get("totalElements").asLong()).isEqualTo(bills + rejected);
         for (var q : page.get("content")) assertThat(q.get("supplierId").asLong()).isEqualTo(sid);
     }
+
+    @Test @Order(14)
+    void photosUploadedAsOneQuotationAreJoinedAfterReading() throws Exception {
+        java.util.function.IntFunction<MockMultipartFile> photo = i -> new MockMultipartFile("files", "page" + i + ".jpg", "image/jpeg",
+                new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, (byte) i, 1, 2, 3});
+        // one photo is not a group; a PDF cannot be joined
+        mvc.perform(auth(multipart("/api/uploads/group").file(photo.apply(1)).param("bookId", "" + bookId), adminToken)).andExpect(status().isBadRequest());
+        mvc.perform(auth(multipart("/api/uploads/group").file(photo.apply(1)).file(new MockMultipartFile("files", "a.pdf", "application/pdf", "%PDF-1.4 group test".getBytes()))
+                .param("bookId", "" + bookId), adminToken)).andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("select count(*) from uploaded_documents where group_key is not null", Long.class)).isZero();
+
+        var r = json(mvc.perform(auth(multipart("/api/uploads/group").file(photo.apply(1)).file(photo.apply(2))
+                .param("bookId", "" + bookId).param("source", "CAMERA"), adminToken)).andExpect(status().isAccepted()).andReturn());
+        assertThat(r).hasSize(2);
+        long d1 = r.get(0).get("documentId").asLong(), d2 = r.get(1).get("documentId").asLong();
+        awaitJob(d1, "COMPLETED"); awaitJob(d2, "COMPLETED");
+        String g = jdbc.queryForObject("select group_key from uploaded_documents where id=?", String.class, d1);
+        awaitGroup(g);
+
+        // the test AI finds 3 quotations on each photo: all six become ONE quotation with every item, the rest are kept as rejected
+        String open = "select count(*) from quotations q join document_pages p on p.id=q.page_id join uploaded_documents d on d.id=p.document_id "
+                + "where d.group_key=? and q.active and q.status <> 'REJECTED'";
+        assertThat(jdbc.queryForObject(open, Long.class, g)).isEqualTo(1);
+        long joined = jdbc.queryForObject(open.replace("count(*)", "q.id"), Long.class, g);
+        var q = json(mvc.perform(auth(get("/api/quotations/" + joined), adminToken)).andReturn());
+        assertThat(q.get("documentId").asLong()).isEqualTo(d1);          // the first photo leads
+        assertThat(q.get("items")).hasSize(6);
+        assertThat(q.get("status").asText()).isEqualTo("NEEDS_REVIEW");
+        assertThat(q.get("fieldMeta").get("_merged_pages").toString()).contains("page2.jpg");
+        assertThat(jdbc.queryForObject("select count(*) from verification_logs where quotation_id=? and note like 'Joined automatically%'", Long.class, joined)).isPositive();
+
+        // re-reading one photo re-reads the whole group and joins it again, so page 2 is never lost
+        long pageOfSecond = jdbc.queryForObject("select id from document_pages where document_id=? and page_number=1", Long.class, d2);
+        mvc.perform(auth(post("/api/processing/pages/" + pageOfSecond + "/retry"), adminToken)).andExpect(status().isAccepted());
+        Thread.sleep(300);
+        awaitGroup(g);
+        assertThat(jdbc.queryForObject(open, Long.class, g)).isEqualTo(1);
+        long rejoined = jdbc.queryForObject(open.replace("count(*)", "q.id"), Long.class, g);
+        assertThat(json(mvc.perform(auth(get("/api/quotations/" + rejoined), adminToken)).andReturn()).get("items")).hasSize(6);
+    }
+
+    void awaitGroup(String g) throws Exception {
+        for (int i = 0; i < 100; i++) {
+            if (Boolean.TRUE.equals(jdbc.queryForObject("select bool_and(group_merged) from uploaded_documents where group_key=?", Boolean.class, g))) return;
+            Thread.sleep(150);
+        }
+        Assertions.fail("photo group was not joined");
+    }
 }

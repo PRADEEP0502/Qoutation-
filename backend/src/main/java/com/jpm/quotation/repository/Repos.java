@@ -45,6 +45,7 @@ public final class Repos {
     public interface DocumentRepository extends JpaRepository<UploadedDocument, Long> {
         Optional<UploadedDocument> findByBookIdAndSha256(Long bookId, String sha256);
         List<UploadedDocument> findByBookIdOrderByIdDesc(Long bookId);
+        List<UploadedDocument> findByGroupKeyOrderByGroupOrder(String groupKey);
     }
 
     public interface PageRepository extends JpaRepository<DocumentPage, Long> {
@@ -73,6 +74,11 @@ public final class Repos {
                 + "and (:supplier is null or q.supplier.id = :supplier)")
         Page<Quotation> list(@Param("status") String status, @Param("book") Long book, @Param("cat") Long cat,
                              @Param("supplier") Long supplier, Pageable p);
+
+        /** Open quotations read from the photos of one upload group, in page order. */
+        @Query("select q from Quotation q where q.active = true and q.status <> 'REJECTED' and q.page.document.groupKey = :g "
+                + "order by q.page.document.groupOrder, q.page.pageNumber, q.id")
+        List<Quotation> inUploadGroup(@Param("g") String groupKey);
 
         /** Every quotation (any status) in a category or notebook, for rebuilding search text after a rename. */
         @Query("select q from Quotation q where (:book is null or q.book.id = :book) and (:cat is null or q.category.id = :cat)")

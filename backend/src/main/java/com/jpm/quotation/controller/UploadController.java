@@ -44,6 +44,13 @@ public class UploadController {
         return uploads.upload(bookId, file, source);
     }
 
+    /** Upload 2–10 photos that are the pages of ONE quotation, in page order; they are joined into one quotation after reading. */
+    @PostMapping(value = "/uploads/group", consumes = MediaType.MULTIPART_FORM_DATA_VALUE) @ResponseStatus(HttpStatus.ACCEPTED)
+    public List<UploadService.JobCreated> uploadGroup(@RequestParam Long bookId, @RequestParam(defaultValue = "BULK") String source,
+                                                      @RequestPart("files") List<MultipartFile> files) throws IOException {
+        return uploads.uploadGroup(bookId, files, source);
+    }
+
     // ----- documents -----
     @GetMapping("/documents")
     @Transactional(readOnly = true)

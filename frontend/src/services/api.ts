@@ -187,6 +187,11 @@ export const api = {
     const f = new FormData(); f.append('file', file)
     return json<{ documentId: number; jobId: number; status: string }>(`/api/uploads${qs({ bookId, source })}`, { method: 'POST', body: f })
   },
+  /** Photos that are the pages of ONE quotation, in page order; after reading they are joined into one quotation. */
+  uploadGroup: (bookId: number, files: File[], source: 'BULK' | 'CAMERA') => {
+    const f = new FormData(); files.forEach(x => f.append('files', x))
+    return json<{ documentId: number; jobId: number; status: string }[]>(`/api/uploads/group${qs({ bookId, source })}`, { method: 'POST', body: f })
+  },
   documentProcessing: (docId: number) => json<{ job: JobView; pages: PageJob[] }>(`/api/processing/documents/${docId}`),
   retryJob: (id: number) => json<unknown>(`/api/processing/jobs/${id}/retry`, { method: 'POST' }),
   retryPage: (id: number) => json<unknown>(`/api/processing/pages/${id}/retry`, { method: 'POST' }),

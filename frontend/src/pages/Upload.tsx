@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Camera, Files, RotateCw, UploadCloud } from 'lucide-react'
+import { Camera, Files, Layers, RotateCw, UploadCloud, X } from 'lucide-react'
 import { api, useLoad, type JobView, type PageJob } from '@/services/api'
 import { Async, Badge, Field, Notice, PageHeader } from '@/components/ui'
 import { cn, fmtBytes } from '@/lib/format'
@@ -23,6 +23,7 @@ interface Item {
 
 const ACTIVE = new Set(['QUEUED', 'PROCESSING', 'RUNNING', 'PENDING'])
 const MAX_MB = 100
+const MAX_GROUP = 10
 
 export default function UploadPage() {
   const cats = useLoad(() => api.categories(), [])
@@ -33,6 +34,10 @@ export default function UploadPage() {
   const [bookId, setBookId] = useState<number | null>(null)
   const [drag, setDrag] = useState(false)
   const [items, setItems] = useState<Item[]>([])
+  const [together, setTogether] = useState(false)   // the next photos are the pages of ONE quotation
+  const [tray, setTray] = useState<File[]>([])
+  const [trayMsg, setTrayMsg] = useState<string | null>(null)
+  const [sending, setSending] = useState(false)
   const input = useRef<HTMLInputElement>(null)
 
   // preselect from ?book=
@@ -66,6 +71,7 @@ export default function UploadPage() {
 
   const handle = (files: FileList | null) => {
     if (!files || !selectedBook) return
+    if (together) { addToTray(Array.from(files)); return }
     const bid = selectedBook
     Array.from(files).forEach(async (file, i) => {
       const key = `${Date.now()}-${i}-${file.name}`
@@ -78,6 +84,36 @@ export default function UploadPage() {
         patch(key, { stage: 'processing', documentId: r.documentId })
       } catch (e) { patch(key, { stage: 'rejected', error: e instanceof Error ? e.message : String(e) }) }
     })
+  }
+
+  const addToTray = (files: File[]) => {
+    const photos = files.filter(f => /^image\/(jpeg|png)$/.test(f.type) || /\.(jpe?g|png)$/i.test(f.name))
+    const skipped = files.length - photos.length
+    setTray(t => {
+      const next = [...t, ...photos].slice(0, MAX_GROUP)
+      setTrayMsg(skipped ? 'Only photos can be joined into one quotation. Upload PDFs with the option switched off.'
+        : t.length + photos.length > MAX_GROUP ? `At most ${MAX_GROUP} photos can be joined.` : null)
+      return next
+    })
+  }
+
+  const sendTray = async () => {
+    if (!selectedBook || tray.length < 2) return
+    const bid = selectedBook, files = tray, n = files.length
+    const keys = files.map((f, i) => `${Date.now()}-g${i}-${f.name}`)
+    setItems(xs => [...files.map((f, i) => ({ key: keys[i], name: `${f.name} · page ${i + 1} of ${n}, one quotation`, size: f.size, bookId: bid, mode, stage: 'uploading' as const })).reverse(), ...xs])
+    setSending(true)
+    try {
+      if (files.some(f => f.size > MAX_MB * 1048576)) throw new Error(`A photo is larger than ${MAX_MB} MB.`)
+      const sent = await Promise.all(files.map(f => compressPhoto(f)))
+      const r = await api.uploadGroup(bid, sent, mode === 'camera' ? 'CAMERA' : 'BULK')
+      r.forEach((d, i) => patch(keys[i], { stage: 'processing', documentId: d.documentId, sentSize: sent[i] !== files[i] ? sent[i].size : undefined }))
+      setTray([]); setTrayMsg(null)
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      keys.forEach(k => patch(k, { stage: 'rejected', error: msg }))
+      setTrayMsg(msg)
+    } finally { setSending(false) }
   }
 
   const retry = async (it: Item) => {
@@ -118,6 +154,44 @@ export default function UploadPage() {
           </Field>
         </div>
 
+        <label className={cn('card flex cursor-pointer items-start gap-3 p-4 transition', together && 'border-brand/50 bg-brand/5')}>
+          <input type="checkbox" className="mt-1 h-4 w-4 accent-[#E00710]" checked={together}
+            onChange={e => { setTogether(e.target.checked); if (!e.target.checked) { setTray([]); setTrayMsg(null) } }} />
+          <span>
+            <span className="flex items-center gap-2 font-medium text-ink"><Layers size={16} className="text-brand" /> One quotation on two or more pages</span>
+            <span className="mt-0.5 block text-sm text-mute">Tick this, then add a photo of each page in order. They are uploaded together and joined into one quotation, with every page kept for checking.</span>
+          </span>
+        </label>
+
+        {together && (
+          <section className="card p-4">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 className="font-semibold text-ink">Pages of this quotation</h2>
+              <span className="text-xs text-mute">{tray.length} of {MAX_GROUP} max</span>
+            </div>
+            {!tray.length ? <p className="text-sm text-mute">No pages yet. Add page 1 below.</p> : (
+              <ol className="space-y-2">
+                {tray.map((f, i) => (
+                  <li key={i + f.name} className="flex items-center gap-3 rounded-lg border border-line px-3 py-2 text-sm">
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand text-xs font-semibold text-white">{i + 1}</span>
+                    <span className="min-w-0 flex-1 truncate text-ink">{f.name}</span>
+                    <span className="shrink-0 text-xs text-mute">{fmtBytes(f.size)}</span>
+                    <button className="shrink-0 rounded p-1 text-mute hover:text-brand-deep" aria-label={`Remove page ${i + 1}`}
+                      onClick={() => setTray(t => t.filter((_, j) => j !== i))}><X size={15} /></button>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {trayMsg && <p className="mt-2 text-sm text-amber-700">{trayMsg}</p>}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button className="btn-primary" disabled={tray.length < 2 || sending || !ready} onClick={() => void sendTray()}>
+                <UploadCloud size={16} /> {sending ? 'Uploading…' : tray.length < 2 ? 'Add at least 2 pages' : `Upload ${tray.length} pages as one quotation`}
+              </button>
+              {tray.length > 0 && <button className="btn-ghost" disabled={sending} onClick={() => { setTray([]); setTrayMsg(null) }}>Clear</button>}
+            </div>
+          </section>
+        )}
+
         <div
           onDragOver={e => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
           onDrop={e => { e.preventDefault(); setDrag(false); handle(e.dataTransfer.files) }}
@@ -128,19 +202,19 @@ export default function UploadPage() {
             <>
               <p className="text-ink">Drop scanned PDF files here</p>
               <p className="max-w-md text-sm text-mute">Each page is analysed separately and may hold several quotations. Results are saved as drafts and need your verification.</p>
-              <button disabled={!ready} className="btn-primary" onClick={() => { input.current?.removeAttribute('capture'); input.current?.click() }}>Choose PDF / images</button>
+              <button disabled={!ready} className="btn-primary" onClick={() => { input.current?.removeAttribute('capture'); input.current?.click() }}>{together ? `Add page ${tray.length + 1} photo` : 'Choose PDF / images'}</button>
             </>
           ) : (
             <>
               <p className="text-ink">Take a photo of the quotation page</p>
               <p className="max-w-md text-sm text-mute">On a phone this opens the camera. Keep the page flat and well lit; the whole page should be visible.</p>
               <div className="flex flex-wrap justify-center gap-2">
-                <button disabled={!ready} className="btn-primary" onClick={() => { input.current?.setAttribute('capture', 'environment'); input.current?.click() }}><Camera size={16} /> Open camera</button>
+                <button disabled={!ready} className="btn-primary" onClick={() => { input.current?.setAttribute('capture', 'environment'); input.current?.click() }}><Camera size={16} /> {together ? `Photo of page ${tray.length + 1}` : 'Open camera'}</button>
                 <button disabled={!ready} className="btn-ghost" onClick={() => { input.current?.removeAttribute('capture'); input.current?.click() }}>Choose from gallery / PDF</button>
               </div>
             </>
           )}
-          <input ref={input} type="file" hidden multiple accept="application/pdf,image/jpeg,image/png" onChange={e => { handle(e.target.files); e.target.value = '' }} />
+          <input ref={input} type="file" hidden multiple accept={together ? 'image/jpeg,image/png' : 'application/pdf,image/jpeg,image/png'} onChange={e => { handle(e.target.files); e.target.value = '' }} />
         </div>
 
         <section className="card">

@@ -89,7 +89,8 @@ public class QuotationService {
         if (sn == null) q.setSupplier(null);
         else {
             String norm = TextNormalizer.normalize(sn);
-            Supplier s = suppliers.findByNameNorm(norm).orElseGet(() -> { Supplier n = new Supplier(); n.setName(sn); n.setNameNorm(norm); return n; });
+            jdbc.update("insert into suppliers(name, name_norm) values (?, ?) on conflict (name_norm) do nothing", sn, norm);
+            Supplier s = suppliers.findByNameNorm(norm).orElseThrow();
             s.setAddress(blank(r.supplierAddress())); s.setPhone(blank(r.supplierPhone())); s.setEmail(blank(r.supplierEmail())); s.setGstin(blank(r.supplierGstin()));
             q.setSupplier(suppliers.save(s));
         }
@@ -156,6 +157,15 @@ public class QuotationService {
         Quotation t = load(targetId), s = load(sourceId);
         if ("REJECTED".equals(t.getStatus()) || "REJECTED".equals(s.getStatus())) throw ApiException.bad("Rejected quotations cannot be merged.");
         if (t.getVersion() != targetVersion) throw ApiException.conflict("This quotation was changed by someone else. Reload and try again.");
+        join(t, s, "Merged quotation #" + s.getId() + " (" + s.getPage().getDocument().getOriginalFilename() + ") into this one.");
+        return toDto(t);
+    }
+
+    /**
+     * Appends quotation {@code s} to {@code t}: items are added, empty fields filled, and the page is linked; {@code s} is
+     * kept as rejected with a note. No permission or version checks: callers do those.
+     */
+    void join(Quotation t, Quotation s, String note) {
         String beforeT = json(toDto(t)), beforeS = json(toDto(s));
 
         int line = t.getItems().size() + 1;
@@ -206,11 +216,10 @@ public class QuotationService {
         repo.flush(); // one flush for both records, so the version returned below is the one saved
 
         history(t, "MERGE", beforeT);
-        verification(t, "MERGED", "Merged quotation #" + s.getId() + " (" + s.getPage().getDocument().getOriginalFilename() + ") into this one.");
+        verification(t, "MERGED", note);
         history(s, "MERGE", beforeS);
         verification(s, "REJECTED", "Merged into quotation #" + t.getId() + ".");
         audit.log("MERGE", "quotation", t.getId(), "merged #" + s.getId());
-        return toDto(t);
     }
 
     private static List<Map<String, String>> mergedPages(Quotation q) {

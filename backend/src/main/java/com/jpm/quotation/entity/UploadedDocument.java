@@ -20,5 +20,10 @@ public class UploadedDocument {
     @Column(name = "page_count") private Integer pageCount;
     private String status = "UPLOADED";
     @Column(name = "uploaded_by") private String uploadedBy;
+    /** Photos uploaded together as the pages of one quotation share this key; null for ordinary uploads. */
+    @Column(name = "group_key") private String groupKey;
+    @Column(name = "group_order") private Integer groupOrder;
+    @Column(name = "group_size") private Integer groupSize;
+    @Column(name = "group_merged") private boolean groupMerged;
     @Column(name = "created_at", insertable = false, updatable = false) private Instant createdAt;
 }

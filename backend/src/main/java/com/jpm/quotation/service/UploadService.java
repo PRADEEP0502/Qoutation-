@@ -17,6 +17,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 
 @Service
@@ -41,8 +42,46 @@ public class UploadService {
     /** Validates, stores the ORIGINAL file, creates a processing job; processing starts after commit. */
     @Transactional
     public JobCreated upload(Long bookId, MultipartFile file, String source) throws IOException {
+        QuotationBook book = bookFor(bookId);
+        Checked c = check(bookId, file);
+        return store(book, file, c, source, null, null, null);
+    }
+
+    public static final int MAX_GROUP = 10;
+
+    /**
+     * Uploads 2–10 photos that are the pages of ONE quotation, in page order. Each photo is read on its own, and once
+     * all of them have been read their quotations are joined into one (see {@link GroupMerger}).
+     * Nothing is saved unless every photo is accepted.
+     */
+    @Transactional
+    public List<JobCreated> uploadGroup(Long bookId, List<MultipartFile> files, String source) throws IOException {
+        QuotationBook book = bookFor(bookId);
+        if (files == null || files.size() < 2) throw ApiException.bad("Choose at least two photos to join into one quotation.");
+        if (files.size() > MAX_GROUP) throw ApiException.bad("At most " + MAX_GROUP + " photos can be joined into one quotation.");
+        List<Checked> checked = new java.util.ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < files.size(); i++) {
+            Checked c = check(bookId, files.get(i));
+            if (!"IMAGE".equals(c.kind())) throw ApiException.bad("Only photos (JPG or PNG) can be joined into one quotation. Upload PDFs on their own.");
+            if (!seen.add(c.sha())) throw ApiException.bad("Photo " + (i + 1) + " is the same picture as an earlier one.");
+            checked.add(c);
+        }
+        String key = java.util.UUID.randomUUID().toString();
+        List<JobCreated> out = new java.util.ArrayList<>();
+        for (int i = 0; i < files.size(); i++) out.add(store(book, files.get(i), checked.get(i), source, key, i + 1, files.size()));
+        return out;
+    }
+
+    private record Checked(byte[] bytes, String kind, String contentType, String sha) {}
+
+    private QuotationBook bookFor(Long bookId) {
         QuotationBook book = books.findById(bookId).orElseThrow(() -> ApiException.notFound("Book"));
         if ("ARCHIVED".equals(book.getStatus())) throw ApiException.bad("Book is archived.");
+        return book;
+    }
+
+    private Checked check(Long bookId, MultipartFile file) throws IOException {
         if (file == null || file.isEmpty()) throw ApiException.bad("No file received.");
         if (file.getSize() > props.upload().maxBytes()) throw new ApiException(org.springframework.http.HttpStatus.PAYLOAD_TOO_LARGE, "File is too large.");
 
@@ -54,10 +93,15 @@ public class UploadService {
         String sha = HexFormat.of().formatHex(sha256(bytes));
         var dup = docs.findByBookIdAndSha256(bookId, sha);
         if (dup.isPresent()) {
-            throw ApiException.conflict("This file was already uploaded to this book (document #" + dup.get().getId() + ").");
+            throw ApiException.conflict("This file (" + safeName(file.getOriginalFilename()) + ") was already uploaded to this book (document #" + dup.get().getId() + ").");
         }
+        return new Checked(bytes, kind, contentType, sha);
+    }
 
+    private JobCreated store(QuotationBook book, MultipartFile file, Checked c, String source, String groupKey, Integer order, Integer size) throws IOException {
+        byte[] bytes = c.bytes(); String kind = c.kind(), contentType = c.contentType(), sha = c.sha();
         UploadedDocument d = new UploadedDocument();
+        d.setGroupKey(groupKey); d.setGroupOrder(order); d.setGroupSize(size);
         d.setBook(book);
         d.setOriginalFilename(safeName(file.getOriginalFilename()));
         d.setContentType(contentType);
@@ -74,7 +118,7 @@ public class UploadService {
         job.setDocument(d);
         job.setIdempotencyKey("doc-" + d.getId() + "-initial");
         job = jobs.save(job);
-        audit.log("UPLOAD", "document", d.getId(), d.getOriginalFilename());
+        audit.log("UPLOAD", "document", d.getId(), d.getOriginalFilename() + (groupKey == null ? "" : " (photo " + order + " of " + size + ", one quotation)"));
         events.publishEvent(new JobQueued(job.getId()));
         return new JobCreated(d.getId(), job.getId(), job.getStatus());
     }

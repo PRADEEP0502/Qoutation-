@@ -124,11 +124,9 @@ public class AnalysisPersistence {
         String name = QuotationDraftBuilder.text(f, "supplier_name");
         if (name == null) return null;
         String norm = TextNormalizer.normalize(name);
-        Supplier s = suppliers.findByNameNorm(norm).orElseGet(() -> {
-            Supplier n = new Supplier();
-            n.setName(name); n.setNameNorm(norm);
-            return n;
-        });
+        // Photos are read in parallel, so two pages can bring the same new supplier at once: let the database settle it.
+        jdbc.update("insert into suppliers(name, name_norm) values (?, ?) on conflict (name_norm) do nothing", name, norm);
+        Supplier s = suppliers.findByNameNorm(norm).orElseThrow();
         if (s.getAddress() == null) s.setAddress(QuotationDraftBuilder.text(f, "supplier_address"));
         if (s.getPhone() == null) s.setPhone(QuotationDraftBuilder.text(f, "supplier_phone"));
         if (s.getEmail() == null) s.setEmail(QuotationDraftBuilder.text(f, "supplier_email"));

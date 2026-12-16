@@ -42,6 +42,7 @@ public class ProcessingService {
     private final ConcurrentHashMap<Long, Boolean> running = new ConcurrentHashMap<>();
     private final TaskExecutor executor;
     @org.springframework.beans.factory.annotation.Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @org.springframework.beans.factory.annotation.Autowired private GroupMerger groups;
     /** Hard ceiling on pages sent to Claude per rolling 24 hours (0 = unlimited). Protects against runaway cost. */
     @org.springframework.beans.factory.annotation.Value("${app.ai.max-pages-per-day:300}") private int maxPagesPerDay;
 
@@ -108,6 +109,13 @@ public class ProcessingService {
         UploadedDocument d2 = docs.findById(doc.getId()).orElseThrow();
         d2.setStatus(job.getStatus());
         docs.save(d2);
+        joinGroup(doc.getId());
+    }
+
+    /** A photo that is one page of a multi-photo quotation: join the group once every photo is read. Never fails the job. */
+    private void joinGroup(Long docId) {
+        try { groups.afterDocumentProcessed(docId); }
+        catch (Exception e) { log.error("Could not join the photos of document {} into one quotation", docId, e); }
     }
 
     @Transactional
@@ -141,24 +149,42 @@ public class ProcessingService {
         }
     }
 
-    /** Retry one failed page (or re-run analysis of any page). */
+    /**
+     * Retry one failed page (or re-run analysis of any page). A photo that is one page of a multi-photo quotation is
+     * re-read together with the other photos of that quotation, and they are joined again, so the pages stay together.
+     */
     @Async
     public void retryPage(Long pageId) {
         try {
             DocumentPage p = pages.findById(pageId).orElseThrow(() -> ApiException.notFound("Page"));
             UploadedDocument doc = docs.findById(p.getDocument().getId()).orElseThrow();
-            Long jobId = jobs.findFirstByDocumentIdOrderByIdDesc(doc.getId()).map(ProcessingJob::getId).orElse(null);
-            analyseOne(pageId, jobId, storage.get(doc.getStorageKey()), doc);
-            jobs.findFirstByDocumentIdOrderByIdDesc(doc.getId()).ifPresent(j -> {
-                var all = pages.findByDocumentIdOrderByPageNumber(doc.getId());
-                int failed = (int) all.stream().filter(x -> "FAILED".equals(x.getStatus())).count();
-                j.setFailedPages(failed); j.setProcessedPages(all.size() - failed);
-                j.setStatus(failed == 0 ? "COMPLETED" : "PARTIAL"); j.setUpdatedAt(Instant.now());
-                jobs.save(j);
-            });
+            if (doc.getGroupKey() == null) {
+                reread(doc, List.of(p));
+            } else {
+                jdbc.update("update uploaded_documents set group_merged = false where group_key = ?", doc.getGroupKey());
+                for (UploadedDocument d : docs.findByGroupKeyOrderByGroupOrder(doc.getGroupKey()))
+                    reread(d, pages.findByDocumentIdOrderByPageNumber(d.getId()));
+            }
+            joinGroup(doc.getId());
         } catch (Exception e) {
             log.error("Retry of page {} failed", pageId, e);
         }
+    }
+
+    private void reread(UploadedDocument doc, List<DocumentPage> which) throws java.io.IOException {
+        Long jobId = jobs.findFirstByDocumentIdOrderByIdDesc(doc.getId()).map(ProcessingJob::getId).orElse(null);
+        byte[] bytes = storage.get(doc.getStorageKey());
+        for (DocumentPage p : which) analyseOne(p.getId(), jobId, bytes, doc);
+        jobs.findFirstByDocumentIdOrderByIdDesc(doc.getId()).ifPresent(j -> {
+            var all = pages.findByDocumentIdOrderByPageNumber(doc.getId());
+            int failed = (int) all.stream().filter(x -> "FAILED".equals(x.getStatus())).count();
+            j.setFailedPages(failed); j.setProcessedPages(all.size() - failed);
+            j.setStatus(failed == 0 ? "COMPLETED" : "PARTIAL"); j.setUpdatedAt(Instant.now());
+            jobs.save(j);
+            UploadedDocument d2 = docs.findById(doc.getId()).orElseThrow();
+            d2.setStatus(j.getStatus());
+            docs.save(d2);
+        });
     }
 
     /** Re-run a whole failed or partial job (resumes pages that are not yet extracted). */
