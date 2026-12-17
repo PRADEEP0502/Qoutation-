@@ -116,7 +116,7 @@ export interface Hit { id: number; status: Status; quotationDate: string | null;
 export interface SearchResponse { results: Hit[]; total: number; page: number; size: number
   interpreted: { text: string; year: number | null; minPrice: number | null; maxPrice: number | null; sort: string | null; tokens: string[] } }
 export interface RatePoint { quotationId: number; date: string | null; supplier: string | null; item: string; capacity: string | null; modelNumber: string | null; unit: string | null
-  rate: number | null; derived: boolean; gstPercent: number | null; gstAmount: number | null; total: number | null; bookNumber: string; pageNumber: number; status: Status }
+  rate: number | null; derived: boolean; quantity: number | null; amount: number | null; gstPercent: number | null; gstAmount: number | null; total: number | null; bookNumber: string; pageNumber: number; status: Status }
 export interface RateStats { lowest: number | null; highest: number | null; average: number | null; current: number | null; previous: number | null
   difference: number | null; percentChange: number | null; count: number }
 export interface RateHistoryResp { item: string; points: RatePoint[]; stats: RateStats; warnings: string[] }

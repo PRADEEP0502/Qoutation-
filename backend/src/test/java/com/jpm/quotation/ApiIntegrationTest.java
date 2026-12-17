@@ -231,6 +231,9 @@ class ApiIntegrationTest {
         var h = json(mvc.perform(auth(get("/api/rate-history").param("item", "5 ton hydraulic press"), adminToken)).andReturn());
         assertThat(h.get("points")).hasSize(1);
         assertThat(h.get("stats").get("lowest").decimalValue()).isEqualByComparingTo("250000");
+        // quantity and amount come with each point so the item comparison can show them (ranking stays on the unit rate)
+        assertThat(h.get("points").get(0).has("quantity")).isTrue();
+        assertThat(h.get("points").get(0).has("amount")).isTrue();
 
         // add a second verified 5T quotation with a different capacity to prove the specification warning
         jdbc.update("update quotations set status='VERIFIED', active=true where quotation_no='KMW/25/7'");

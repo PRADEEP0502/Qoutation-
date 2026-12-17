@@ -1,5 +1,5 @@
 export const inr = (n: number | null | undefined) =>
-  n == null ? '—' : '₹ ' + n.toLocaleString('en-IN', { maximumFractionDigits: 0 })
+  n == null ? '—' : '₹\u00a0' + n.toLocaleString('en-IN', { maximumFractionDigits: 0 })
 
 export const inrShort = (n: number) =>
   n >= 1e7 ? `₹${(n / 1e7).toFixed(2)} Cr` : n >= 1e5 ? `₹${(n / 1e5).toFixed(2)} L` : `₹${n.toLocaleString('en-IN')}`

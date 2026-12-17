@@ -15,7 +15,7 @@ import java.util.stream.Collectors;
 @Service
 public class RateService {
     public record Point(Long quotationId, LocalDate date, String supplier, String item, String capacity, String modelNumber, String unit,
-                        BigDecimal rate, boolean derived, BigDecimal gstPercent, BigDecimal gstAmount, BigDecimal total, String bookNumber,
+                        BigDecimal rate, boolean derived, BigDecimal quantity, BigDecimal amount, BigDecimal gstPercent, BigDecimal gstAmount, BigDecimal total, String bookNumber,
                         Integer pageNumber, String status) {}
 
     public record Stats(BigDecimal lowest, BigDecimal highest, BigDecimal average, BigDecimal current, BigDecimal previous,
@@ -55,7 +55,7 @@ public class RateService {
                 derived = true; // computed from stated amount / quantity, shown as derived
             }
             return new Point(rs.getLong("id"), rs.getObject("quotation_date", LocalDate.class), rs.getString("supplier"), rs.getString("item_name"),
-                    rs.getString("capacity"), rs.getString("model_number"), rs.getString("unit"), rate, derived, rs.getBigDecimal("gst_percent"),
+                    rs.getString("capacity"), rs.getString("model_number"), rs.getString("unit"), rate, derived, qty, amount, rs.getBigDecimal("gst_percent"),
                     rs.getBigDecimal("gst_amount"), rs.getBigDecimal("grand_total"), rs.getString("book_number"), rs.getInt("page_number"), rs.getString("status"));
         });
         List<String> warnings = new ArrayList<>();
