@@ -27,6 +27,8 @@ public class Quotation extends Auditable {
     @Column(name = "validity_date") private LocalDate validityDate;
     @Column(name = "reference_no") private String referenceNo;
     @Column(name = "ai_summary") private String aiSummary;
+    /** QUOTATION, INVOICE, PROFORMA, ESTIMATE or OTHER: bills are kept alongside quotations. */
+    @Column(name = "doc_type", nullable = false) private String docType = "QUOTATION";
 
     @Column(name = "basic_amount") private BigDecimal basicAmount;
     private BigDecimal discount;

@@ -91,4 +91,23 @@ class UnitTests {
         assertThat(meta.get("flag")).isEqualTo("needs_review");
         assertThat(q.getStatus()).isEqualTo("NEEDS_REVIEW");
     }
+
+    @Test
+    void billsAreKeptWithTheirDocumentType() {
+        assertThat(QuotationDraftBuilder.docType("TAX INVOICE")).isEqualTo("INVOICE");
+        assertThat(QuotationDraftBuilder.docType("Service Invoice")).isEqualTo("INVOICE");
+        assertThat(QuotationDraftBuilder.docType("Proforma Invoice")).isEqualTo("PROFORMA");
+        assertThat(QuotationDraftBuilder.docType("estimate")).isEqualTo("ESTIMATE");
+        assertThat(QuotationDraftBuilder.docType("QUOTATION")).isEqualTo("QUOTATION");
+        assertThat(QuotationDraftBuilder.docType(null)).isEqualTo("QUOTATION");
+        assertThat(QuotationDraftBuilder.docType("something odd")).isEqualTo("QUOTATION");
+
+        Map<String, FieldValue> f = new HashMap<>();
+        f.put("document_type", txt("TAX INVOICE", "high", "TAX INVOICE"));
+        f.put("quotation_number", txt("INVA-55649/24-25", "high", "INVA-55649/24-25"));
+        Quotation q = new Quotation();
+        new QuotationDraftBuilder().fill(q, new ExtractedQuotation(f, List.of(Map.of("item_name", txt("MCCB", "high", "MCCB"))), null, false, false));
+        assertThat(q.getDocType()).isEqualTo("INVOICE");
+        assertThat(q.getQuotationNo()).isEqualTo("INVA-55649/24-25");
+    }
 }

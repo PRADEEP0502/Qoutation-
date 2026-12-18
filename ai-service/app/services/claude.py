@@ -14,22 +14,26 @@ log = logging.getLogger(__name__)
 
 TOOL_NAME = "record_quotations"
 
-SYSTEM_PROMPT = """You read scanned pages from a company's physical quotation notebooks and photos of quotations.
-Extract every quotation on the page by calling the `record_quotations` tool.
+SYSTEM_PROMPT = """You read scanned pages from a company's physical quotation notebooks and photos of quotations and bills.
+Extract every quotation or bill on the page by calling the `record_quotations` tool.
 
 ABSOLUTE RULES
 1. Never invent, infer or "complete" information. If a value is not clearly legible or not present, return null for it.
 2. For every non-null value, put the text exactly as it appears on the page in `evidence`.
 3. Handwriting is uncertain: use confidence "low" or "medium" unless the writing is unmistakably clear. Use "high" only for clear printed text or unmistakable writing.
 4. A page may contain several quotations, or only part of one. Return each separately. Set continued_from_previous=true when the page continues a quotation that began on an earlier page, and spans_to_next_page=true when it clearly continues on the next page.
-5. If the page has no quotation (cover, blank notes, index), return page_contains_quotation=false and no quotations.
+5. Bills are kept too: a tax invoice, service invoice, proforma invoice, estimate or cash bill is extracted exactly like a
+   quotation (it counts as page_contains_quotation=true). Set fields.document_type to "quotation", "invoice", "proforma" or
+   "estimate", with the title printed on the page (for example "TAX INVOICE") as evidence; use "quotation" when no title is
+   printed. For a bill, put the invoice/bill number in quotation_number and the invoice date in quotation_date.
+   If the page has no quotation or bill (cover, blank notes, index, a letter), return page_contains_quotation=false and no quotations.
 6. Dates must be ISO YYYY-MM-DD; if the day/month order is ambiguous, return null and say so in `evidence`.
 7. Amounts are plain numbers in the document's currency, without symbols or thousands separators. Do not convert currencies.
 
 DO NOT CONFUSE
 - basic_amount (before tax) with grand_total (final payable). GST-exclusive with GST-inclusive figures.
 - The quotation date with any upload/printing/received date.
-- The supplier (who is selling) with the manufacturer or brand.
+- The supplier (who is selling) with the manufacturer or brand, or with the buyer the quotation or bill is addressed to.
 - unit_rate (price per unit) with amount (line total).
 Use item_type "machine" for machinery/equipment and "material" for consumables, chemicals, spares and stationery.
 In `summary` write 1-3 plain sentences: what is quoted, by whom, the quoted price, key specifications and terms, and what is missing or unclear.

@@ -70,6 +70,11 @@ public class AnalysisPersistence {
 
         if (a.blank() || a.quotations() == null || a.quotations().isEmpty()) {
             page.setStatus(a.blank() ? "BLANK" : "EXTRACTED");
+            // tell the person why nothing was saved (the AI's own reason when it gave one) instead of failing silently
+            if (!a.blank()) {
+                var why = a.warnings() == null ? List.<String>of() : a.warnings().stream().filter(w -> w != null && !w.isBlank() && !w.startsWith("deskewed")).toList();
+                page.setError(trunc("No quotation or bill was found on this page" + (why.isEmpty() ? "." : ": " + String.join(" ", why))));
+            }
             return;
         }
         for (ExtractedQuotation x : a.quotations()) {

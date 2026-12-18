@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, useLoad } from '@/services/api'
-import { Async, Empty, PageHeader, StatusBadge } from '@/components/ui'
+import { Async, DocTypeBadge, Empty, PageHeader, StatusBadge } from '@/components/ui'
 import { fmtDate, inr } from '@/lib/format'
 
 const TABS = [['NEEDS_REVIEW', 'Needs review', 'Review'], ['DRAFT', 'Drafts', 'Drafts'], ['VERIFIED', 'Verified', 'Verified'], ['REJECTED', 'Rejected', 'Rejected']] as const
@@ -31,6 +31,7 @@ export default function ReviewQueue() {
                 <Link to={`/quotations/${q.id}`} className="card card-hover block p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 font-medium text-ink">{q.items[0]?.itemName ?? <span className="italic text-amber-700">Item not captured</span>}{q.items.length > 1 && <span className="text-xs text-mute"> +{q.items.length - 1}</span>}</div>
+                    <DocTypeBadge type={q.docType} />
                     <StatusBadge status={q.status} />
                   </div>
                   <div className="mt-1 text-sm text-soft">{q.supplierName ?? 'Unknown supplier'}</div>
@@ -55,7 +56,7 @@ export default function ReviewQueue() {
                     <td className="td">{fmtDate(q.quotationDate)}</td>
                     <td className="td text-xs text-mute">{q.bookNumber} · p.{q.pageNumber}</td>
                     <td className="td">{inr(q.grandTotal ?? q.basicAmount)}</td>
-                    <td className="td"><StatusBadge status={q.status} /></td>
+                    <td className="td"><span className="flex flex-wrap gap-1"><DocTypeBadge type={q.docType} /><StatusBadge status={q.status} /></span></td>
                     <td className="td text-right"><Link to={`/quotations/${q.id}`} className="btn-ghost px-3 py-1 text-xs">{q.status === 'VERIFIED' || q.status === 'REJECTED' ? 'Open' : 'Review'}</Link></td>
                   </tr>
                 ))}

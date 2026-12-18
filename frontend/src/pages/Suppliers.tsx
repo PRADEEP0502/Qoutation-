@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, ChevronDown, ChevronRight, Download, Filter, Mail, MapPin, Phone, X } from 'lucide-react'
 import { api, useLoad, type Quotation, type SupplierSummary } from '@/services/api'
-import { Async, Empty, PageHeader, StatusBadge } from '@/components/ui'
+import { Async, DOC_TYPES, DocTypeBadge, Empty, PageHeader, StatusBadge } from '@/components/ui'
 import { cn, download, fmtDate, inr, toCsv } from '@/lib/format'
 
 /** yyyy-mm-dd in local time, the same shape as quotationDate. */
@@ -44,7 +44,7 @@ export default function Suppliers() {
     setParams(n, { replace: true })
   }
   const range = (RANGES as readonly string[]).includes(get('range')) ? get('range') as Range : 'all'
-  const supplier = get('supplier'), category = get('category'), status = get('status', 'open'), text = get('q')
+  const supplier = get('supplier'), category = get('category'), status = get('status', 'open'), text = get('q'), type = get('type')
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'date', desc: true })
   const [open, setOpen] = useState<Set<number>>(new Set())
 
@@ -63,6 +63,7 @@ export default function Suppliers() {
       (status === 'any' || (status === 'open' ? q.status !== 'REJECTED' : q.status === status)) &&
       (!supplier || (supplier === 'none' ? q.supplierId == null : String(q.supplierId) === supplier)) &&
       (!category || String(q.categoryId) === category) &&
+      (!type || (type === 'BILLS' ? q.docType !== 'QUOTATION' : q.docType === type)) &&
       (range === 'all' || (q.quotationDate != null && (!lo || q.quotationDate >= lo) && (!hi || q.quotationDate <= hi))) &&
       (!t || [q.supplierName, q.quotationNo, q.referenceNo, q.bookNumber, q.bookName, ...q.items.flatMap(i => [i.itemName, i.modelNumber, i.brand, i.capacity])]
         .some(v => v?.toLowerCase().includes(t))))
@@ -76,7 +77,7 @@ export default function Suppliers() {
 
   const total = rows.reduce((s, q) => s + (amountOf(q) ?? 0), 0)
   const missingAmount = rows.filter(q => amountOf(q) == null).length
-  const filtered = range !== 'all' || supplier || category || status !== 'open' || text
+  const filtered = range !== 'all' || supplier || category || status !== 'open' || text || type
 
   const toggle = (id: number) => setOpen(o => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const sortBy = (key: SortKey) => setSort(s => ({ key, desc: s.key === key ? !s.desc : key !== 'supplier' }))
@@ -89,8 +90,8 @@ export default function Suppliers() {
   )
 
   const exportCsv = () => download(`bills${sup ? '-' + sup.name.replace(/[^\w]+/g, '-') : ''}.csv`, toCsv([
-    ['ID', 'Quotation no.', 'Bill date', 'Supplier', 'GSTIN', 'Items', 'Basic amount', 'GST %', 'GST amount', 'Grand total', 'Category', 'Book', 'Page', 'Status'],
-    ...rows.map(q => [q.id, q.quotationNo, q.quotationDate, q.supplierName, q.supplierGstin, q.items.map(i => i.itemName).filter(Boolean).join('; '),
+    ['ID', 'Type', 'Quotation / bill no.', 'Bill date', 'Supplier', 'GSTIN', 'Items', 'Basic amount', 'GST %', 'GST amount', 'Grand total', 'Category', 'Book', 'Page', 'Status'],
+    ...rows.map(q => [q.id, q.docType, q.quotationNo, q.quotationDate, q.supplierName, q.supplierGstin, q.items.map(i => i.itemName).filter(Boolean).join('; '),
       q.basicAmount, q.gstPercent, q.gstAmount, q.grandTotal, q.categoryName, q.bookNumber, q.pageNumber, q.status]),
   ]), 'text/csv')
 
@@ -122,7 +123,7 @@ export default function Suppliers() {
             <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-soft"><Filter size={14} className="text-brand" /> Filters</span>
             {filtered && <button className="flex items-center gap-1 text-xs text-mute hover:text-brand-deep" onClick={() => setParams(new URLSearchParams(), { replace: true })}><X size={13} /> Clear all</button>}
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <label className="block"><span className="label">Supplier</span>
               <select className="input" value={supplier} onChange={e => set({ supplier: e.target.value })}>
                 <option value="">All suppliers</option>
@@ -133,6 +134,12 @@ export default function Suppliers() {
               <select className="input" value={category} onChange={e => set({ category: e.target.value })}>
                 <option value="">All categories</option>
                 {categories.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select></label>
+            <label className="block"><span className="label">Type</span>
+              <select className="input" value={type} onChange={e => set({ type: e.target.value })}>
+                <option value="">Quotations & bills</option>
+                <option value="BILLS">Bills only (invoice, proforma, estimate)</option>
+                {DOC_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select></label>
             <label className="block"><span className="label">Status</span>
               <select className="input" value={status} onChange={e => set({ status: e.target.value === 'open' ? '' : e.target.value })}>
@@ -185,7 +192,7 @@ export default function Suppliers() {
                         <div className="font-medium text-ink">{q.supplierName ?? <span className="italic text-amber-700">Supplier not captured</span>}</div>
                         <div className="mt-0.5 text-xs text-mute">#{q.id} · {q.quotationNo ?? 'No quotation no.'} · {fmtDate(q.quotationDate)}</div>
                       </div>
-                      <div className="text-right"><div className="font-semibold text-ink">{inr(amountOf(q))}</div><div className="mt-1"><StatusBadge status={q.status} /></div></div>
+                      <div className="text-right"><div className="font-semibold text-ink">{inr(amountOf(q))}</div><div className="mt-1 flex justify-end gap-1"><DocTypeBadge type={q.docType} /><StatusBadge status={q.status} /></div></div>
                     </div>
                     <div className="mt-2 flex items-center justify-between text-xs text-mute">
                       <span className="truncate">{q.items[0]?.itemName ?? 'Item not captured'}{q.items.length > 1 && ` +${q.items.length - 1}`}</span>
@@ -221,7 +228,7 @@ export default function Suppliers() {
                         <td className="td whitespace-nowrap text-right font-semibold text-ink">{inr(amountOf(q))}</td>
                         <td className="td"><span className="rounded-md bg-sunken/70 px-2 py-0.5 text-xs font-medium uppercase text-soft">{q.categoryName}</span>
                           <div className="mt-1 whitespace-nowrap text-xs text-mute">{q.bookNumber} · p.{q.pageNumber}</div></td>
-                        <td className="td"><StatusBadge status={q.status} /></td>
+                        <td className="td"><span className="flex flex-wrap gap-1"><DocTypeBadge type={q.docType} /><StatusBadge status={q.status} /></span></td>
                       </tr>
                       {open.has(q.id) && <tr className="bg-sunken/20"><td /><td colSpan={8} className="px-4 pb-4"><Details q={q} /></td></tr>}
                     </Fragment>

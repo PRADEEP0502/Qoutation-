@@ -31,6 +31,7 @@ public class QuotationDraftBuilder {
 
         q.setQuotationNo(text(f, "quotation_number"));
         q.setReferenceNo(text(f, "reference_number"));
+        q.setDocType(docType(text(f, "document_type")));
         q.setQuotationDate(date(f, "quotation_date", issues));
         q.setValidityDate(date(f, "validity_date", issues));
         q.setBasicAmount(money(f, "basic_amount", issues));
@@ -125,6 +126,18 @@ public class QuotationDraftBuilder {
         if (n == null) return null;
         String s = n.asText().trim();
         return s.isEmpty() ? null : s;
+    }
+
+    /** Maps what the AI or a person wrote ("Tax Invoice", "proforma", "bill") to a stored type; unknown or absent means QUOTATION. */
+    public static String docType(String raw) {
+        if (raw == null) return "QUOTATION";
+        String s = raw.toLowerCase(java.util.Locale.ROOT);
+        if (s.contains("proforma") || s.contains("pro forma") || s.contains("pro-forma")) return "PROFORMA";
+        if (s.contains("invoice") || s.contains("bill") || s.contains("receipt") || s.contains("cash memo")) return "INVOICE";
+        if (s.contains("estimate")) return "ESTIMATE";
+        if (s.contains("quot") || s.contains("offer")) return "QUOTATION";
+        if (s.equals("other")) return "OTHER";
+        return "QUOTATION";
     }
 
     static LocalDate date(Map<String, FieldValue> f, String key, List<String> issues) {

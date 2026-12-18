@@ -58,6 +58,15 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   return <label className="block"><span className="label">{label}</span>{children}</label>
 }
 
+export const DOC_TYPES = [['QUOTATION', 'Quotation'], ['INVOICE', 'Invoice / bill'], ['PROFORMA', 'Proforma invoice'], ['ESTIMATE', 'Estimate'], ['OTHER', 'Other']] as const
+export const docTypeLabel = (t: string | null | undefined) => DOC_TYPES.find(([k]) => k === t)?.[1] ?? 'Quotation'
+
+/** Marks bills (invoice, proforma, estimate). Plain quotations show nothing, to keep lists quiet. */
+export function DocTypeBadge({ type }: { type: string | null | undefined }) {
+  if (!type || type === 'QUOTATION') return null
+  return <span className="inline-flex items-center whitespace-nowrap rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[.06em] text-sky-700 dark:text-sky-300">{type === 'INVOICE' ? 'Invoice' : docTypeLabel(type)}</span>
+}
+
 export function StatusBadge({ status }: { status: string }) {
   const m: Record<string, ['neutral' | 'ok' | 'warn' | 'bad', string]> = {
     VERIFIED: ['ok', 'Verified'], DRAFT: ['warn', 'Draft'], NEEDS_REVIEW: ['warn', 'Needs review'], REJECTED: ['bad', 'Rejected'],

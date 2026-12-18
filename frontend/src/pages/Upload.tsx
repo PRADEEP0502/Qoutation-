@@ -288,6 +288,7 @@ function NotebookUploads({ bookId, refreshKey }: { bookId: number; refreshKey: n
                 </ul>
               )}
               {j?.status === 'FAILED' && !failedPages.length && j.error && <p className="mt-2 text-xs text-red-600">{j.error}</p>}
+              {p && <NothingFound pages={p.pages} />}
             </li>
           )
         })}
@@ -326,11 +327,33 @@ function Row({ it, bookLabel, onRetry }: { it: Item; bookLabel: string; onRetry:
       {j && total > 0 && !finished && (
         <div className="mt-2 h-1.5 overflow-hidden rounded bg-line"><div className="h-full bg-brand transition-all" style={{ width: `${(done / total) * 100}%` }} /></div>
       )}
+      {it.pages && <NothingFound pages={it.pages} />}
       {it.pages?.some(p => p.status === 'FAILED') && (
         <ul className="mt-2 space-y-0.5 text-xs text-red-600">
           {it.pages.filter(p => p.status === 'FAILED').map(p => <li key={p.id}>Page {p.pageNumber}: {p.error || 'failed'}</li>)}
         </ul>
       )}
     </li>
+  )
+}
+
+/** Pages that were read but had no quotation or bill on them: shows the AI's reason and lets the page be read again. */
+function NothingFound({ pages }: { pages: PageJob[] }) {
+  const empty = pages.filter(p => p.status === 'EXTRACTED' && p.error)
+  const [sent, setSent] = useState<Set<number>>(new Set())
+  if (!empty.length) return null
+  const again = async (id: number) => {
+    try { await api.retryPage(id); setSent(s => new Set(s).add(id)) } catch (e) { alert(e instanceof Error ? e.message : String(e)) }
+  }
+  return (
+    <ul className="mt-2 space-y-1.5">
+      {empty.map(p => (
+        <li key={p.id} className="flex items-start gap-2 rounded-lg border border-amber-400/30 bg-amber-400/5 px-3 py-2 text-xs text-amber-800">
+          <span className="flex-1">Page {p.pageNumber}: {p.error}</span>
+          {sent.has(p.id) ? <span className="whitespace-nowrap text-mute">Reading again… check the Review Queue soon</span>
+            : <button className="btn-ghost whitespace-nowrap px-2 py-0.5 text-[11px]" onClick={() => void again(p.id)}><RotateCw size={12} /> Read again</button>}
+        </li>
+      ))}
+    </ul>
   )
 }

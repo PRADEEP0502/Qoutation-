@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, CheckCircle2, Download, FileImage, FileWarning, Merge, Plus, RotateCw, Save, Scale, Trash2, TriangleAlert, XCircle, ZoomIn, ZoomOut } from 'lucide-react'
 import { api, downloadFile, useAuthBlob, useLoad, type FieldMetaEntry, type Item, type MergedPage, type Quotation, type QuotationUpdate } from '@/services/api'
 import MergeDialog from '@/components/MergeDialog'
-import { Async, Notice, PageHeader, StatusBadge } from '@/components/ui'
+import { Async, DOC_TYPES, DocTypeBadge, Notice, PageHeader, StatusBadge, docTypeLabel } from '@/components/ui'
 import { cn, download, fmtDate, toCsv } from '@/lib/format'
 
 type Flag = 'missing' | 'unreadable' | 'needs_review' | 'extracted' | undefined
@@ -56,6 +56,7 @@ export default function QuotationDetail() {
   const log = useLoad(() => api.verificationLog(id), [id, q?.version])
 
   const [form, setForm] = useState<Form>({})
+  const [docType, setDocType] = useState<string>('QUOTATION')
   const [rows, setRows] = useState<Form[]>([])
   const [touched, setTouched] = useState<Set<string>>(new Set())
   const [structure, setStructure] = useState(false)
@@ -69,7 +70,7 @@ export default function QuotationDetail() {
 
   useEffect(() => {
     if (!q) return
-    setForm(toForm(q)); setRows(q.items.map(toItemForm)); setTouched(new Set()); setStructure(false); setChecked(false)
+    setForm(toForm(q)); setDocType(q.docType ?? 'QUOTATION'); setRows(q.items.map(toItemForm)); setTouched(new Set()); setStructure(false); setChecked(false)
   }, [q?.id, q?.version]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const meta = (q?.fieldMeta ?? {}) as Record<string, FieldMetaEntry | string[]>
@@ -97,7 +98,7 @@ export default function QuotationDetail() {
   const setRow = (i: number, k: string, v: string) => { setRows(rs => rs.map((r, j) => (j === i ? { ...r, [k]: v } : r))); setTouched(t => new Set(t).add(`i${i}.${k}`)) }
 
   const payload = (): QuotationUpdate => {
-    const p: Record<string, unknown> = { version: q!.version }
+    const p: Record<string, unknown> = { version: q!.version, docType }
     for (const k of TEXT) p[k] = txt(form[k] ?? '')
     for (const k of DATES) p[k] = txt(form[k] ?? '')
     for (const k of NUMS) p[k] = num(form[k] ?? '')
@@ -148,6 +149,10 @@ export default function QuotationDetail() {
     ...rows.map(r => [r.itemName, r.modelNumber, r.capacity, r.quantity, r.unit, num(r.unitRate ?? '') ?? '', num(r.amount ?? '') ?? '']),
   ]), 'text/csv')
 
+  // a bill's number and date are labelled as such
+  const noun = docType === 'INVOICE' ? 'Invoice' : docType === 'PROFORMA' ? 'Proforma' : docType === 'ESTIMATE' ? 'Estimate' : 'Quotation'
+  const labelOf = (k: string) => (k === 'quotationNo' ? `${noun} no.` : k === 'quotationDate' ? `${noun} date` : LABEL[k])
+
   const cell = (k: string, i?: number) => {
     const touchKey = i === undefined ? k : `i${i}.${k}`
     const flag = i === undefined ? flagOf(META[k], touchKey) : structure ? undefined : flagOf(`items[${i}].${ITEM_META[k]}`, touchKey)
@@ -157,7 +162,7 @@ export default function QuotationDetail() {
     const onChange = (v: string) => (i === undefined ? set(k, v) : setRow(i, k, v))
     return (
       <div key={k}>
-        <label className="label">{LABEL[k]}</label>
+        <label className="label">{labelOf(k)}</label>
         {k === 'otherConditions' || k === 'installationDetails' || k === 'specifications' || k === 'description'
           ? <textarea rows={2} className={cn('input', warn && 'border-amber-400 bg-amber-400/5')} value={value} onChange={e => onChange(e.target.value)} />
           : <input className={cn('input', warn && 'border-amber-400 bg-amber-400/5')} type={k.endsWith('Date') ? 'date' : 'text'} inputMode={(NUMS as readonly string[]).includes(k) || (ITEM_NUM as readonly string[]).includes(k) ? 'decimal' : undefined}
@@ -172,6 +177,7 @@ export default function QuotationDetail() {
       <Link to={pending ? '/review' : '/search'} className="mb-3 inline-flex items-center gap-1 text-sm text-mute hover:text-brand-deep"><ArrowLeft size={14} /> Back</Link>
       <PageHeader title={rows[0]?.itemName || 'Quotation'} subtitle={`${form.supplierName || 'Unknown supplier'} · ${form.quotationNo || 'No quotation number'} · ${q.bookNumber}, page ${q.pageNumber}`}
         actions={<>
+          <DocTypeBadge type={docType} />
           <StatusBadge status={q.status} />
           {rows[0]?.itemName && <Link to={`/rates?item=${encodeURIComponent(rows[0].itemName)}`} className="btn-ghost"><Scale size={16} /> Rate history</Link>}
           <button className="btn-ghost" onClick={exportCsv}><Download size={16} /> CSV</button>
@@ -230,7 +236,14 @@ export default function QuotationDetail() {
           </section>
 
           <section className="card space-y-3 p-5">
-            <h2 className="font-semibold text-ink">Quotation</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-semibold text-ink">{docTypeLabel(docType)}</h2>
+              <label className="flex items-center gap-2 text-xs text-mute">Type
+                <select className="input w-auto py-1.5 text-sm" value={docType} onChange={e => { setDocType(e.target.value); setTouched(t => new Set(t).add('docType')) }}>
+                  {DOC_TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                </select>
+              </label>
+            </div>
             <div className="grid gap-3 sm:grid-cols-2">{['quotationNo', 'referenceNo', 'quotationDate', 'validityDate'].map(k => cell(k))}</div>
             {q.aiSummary && <p className="rounded-lg bg-page p-3 text-xs text-soft"><b>AI summary:</b> {q.aiSummary}</p>}
           </section>

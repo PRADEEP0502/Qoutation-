@@ -31,7 +31,7 @@ public class QuotationService {
     public record QuotationDto(Long id, String status, long version, Long categoryId, String categoryName, Long bookId, String bookNumber,
                                String bookName, Long documentId, String documentName, Long pageId, Integer pageNumber, Integer endPageNumber, Integer year,
                                Long supplierId, String supplierName, String supplierAddress, String supplierPhone, String supplierEmail, String supplierGstin,
-                               String quotationNo, LocalDate quotationDate, LocalDate validityDate, String referenceNo, String aiSummary,
+                               String docType, String quotationNo, LocalDate quotationDate, LocalDate validityDate, String referenceNo, String aiSummary,
                                BigDecimal basicAmount, BigDecimal discount, BigDecimal gstPercent, BigDecimal gstAmount, BigDecimal transportCharges,
                                BigDecimal installationCharges, BigDecimal otherCharges, BigDecimal grandTotal,
                                String paymentTerms, String deliveryPeriod, String warranty, String installationDetails, String otherConditions,
@@ -39,7 +39,7 @@ public class QuotationService {
 
     /** Editable fields. Supplier is edited by name (a supplier row is found or created). */
     public record UpdateRequest(long version, String supplierName, String supplierAddress, String supplierPhone, String supplierEmail, String supplierGstin,
-                                String quotationNo, LocalDate quotationDate, LocalDate validityDate, String referenceNo,
+                                String docType, String quotationNo, LocalDate quotationDate, LocalDate validityDate, String referenceNo,
                                 BigDecimal basicAmount, BigDecimal discount, BigDecimal gstPercent, BigDecimal gstAmount, BigDecimal transportCharges,
                                 BigDecimal installationCharges, BigDecimal otherCharges, BigDecimal grandTotal,
                                 String paymentTerms, String deliveryPeriod, String warranty, String installationDetails, String otherConditions,
@@ -78,6 +78,7 @@ public class QuotationService {
 
         q.setQuotationNo(blank(r.quotationNo())); q.setQuotationDate(r.quotationDate()); q.setValidityDate(r.validityDate());
         q.setReferenceNo(blank(r.referenceNo()));
+        if (r.docType() != null) q.setDocType(QuotationDraftBuilder.docType(r.docType()));
         q.setBasicAmount(nonNeg(r.basicAmount(), "basicAmount")); q.setDiscount(nonNeg(r.discount(), "discount"));
         q.setGstPercent(nonNeg(r.gstPercent(), "gstPercent")); q.setGstAmount(nonNeg(r.gstAmount(), "gstAmount"));
         q.setTransportCharges(nonNeg(r.transportCharges(), "transportCharges")); q.setInstallationCharges(nonNeg(r.installationCharges(), "installationCharges"));
@@ -285,7 +286,7 @@ public class QuotationService {
                 q.getQuotationDate() == null ? null : q.getQuotationDate().getYear(),
                 s == null ? null : s.getId(), s == null ? null : s.getName(), s == null ? null : s.getAddress(), s == null ? null : s.getPhone(),
                 s == null ? null : s.getEmail(), s == null ? null : s.getGstin(),
-                q.getQuotationNo(), q.getQuotationDate(), q.getValidityDate(), q.getReferenceNo(), q.getAiSummary(),
+                q.getDocType(), q.getQuotationNo(), q.getQuotationDate(), q.getValidityDate(), q.getReferenceNo(), q.getAiSummary(),
                 q.getBasicAmount(), q.getDiscount(), q.getGstPercent(), q.getGstAmount(), q.getTransportCharges(), q.getInstallationCharges(),
                 q.getOtherCharges(), q.getGrandTotal(), q.getPaymentTerms(), q.getDeliveryPeriod(), q.getWarranty(), q.getInstallationDetails(),
                 q.getOtherConditions(), q.getFieldMeta(), items, q.getUpdatedAt());

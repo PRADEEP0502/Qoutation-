@@ -9,6 +9,7 @@ Confidence = Literal["high", "medium", "low"]
 FieldStatus = Literal["extracted", "unreadable", "needs_review"]
 
 QUOTATION_FIELDS = [
+    "document_type",  # quotation / invoice / proforma / estimate, read from the title printed on the page
     "supplier_name", "supplier_address", "supplier_phone", "supplier_email", "supplier_gstin",
     "quotation_number", "quotation_date", "validity_date", "reference_number",
     "basic_amount", "discount", "gst_percent", "gst_amount", "transportation_charges",

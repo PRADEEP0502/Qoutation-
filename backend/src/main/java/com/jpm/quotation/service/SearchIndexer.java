@@ -36,6 +36,7 @@ public class SearchIndexer {
         List<String> parts = new ArrayList<>();
         if (q.getSupplier() != null) parts.add(q.getSupplier().getName());
         add(parts, q.getQuotationNo()); add(parts, q.getReferenceNo());
+        if (q.getDocType() != null && !"QUOTATION".equals(q.getDocType())) parts.add(q.getDocType().equals("INVOICE") ? "invoice bill" : q.getDocType().toLowerCase());
         for (QuotationItem i : q.getItems()) {
             add(parts, i.getItemName()); add(parts, i.getModelNumber()); add(parts, i.getBrand()); add(parts, i.getCapacity());
             add(parts, i.getSpecifications()); add(parts, i.getDescription());

@@ -99,11 +99,12 @@ export interface Item { id?: number | null; lineNo?: number | null; itemName: st
 /** A page of another upload that was merged into a quotation (values are text). */
 export interface MergedPage { pageId: string; pageNumber: string; documentName: string; quotationId: string }
 export interface FieldMetaEntry { confidence?: string; needsReview?: boolean; evidence?: string; value?: unknown }
+export type DocType = 'QUOTATION' | 'INVOICE' | 'PROFORMA' | 'ESTIMATE' | 'OTHER'
 export interface Quotation {
   id: number; status: Status; version: number; categoryId: number; categoryName: string; bookId: number; bookNumber: string; bookName: string
   documentId: number; documentName: string; pageId: number; pageNumber: number; endPageNumber: number | null; year: number | null
   supplierId: number | null; supplierName: string | null; supplierAddress: string | null; supplierPhone: string | null; supplierEmail: string | null; supplierGstin: string | null
-  quotationNo: string | null; quotationDate: string | null; validityDate: string | null; referenceNo: string | null; aiSummary: string | null
+  docType: DocType; quotationNo: string | null; quotationDate: string | null; validityDate: string | null; referenceNo: string | null; aiSummary: string | null
   basicAmount: number | null; discount: number | null; gstPercent: number | null; gstAmount: number | null; transportCharges: number | null
   installationCharges: number | null; otherCharges: number | null; grandTotal: number | null
   paymentTerms: string | null; deliveryPeriod: string | null; warranty: string | null; installationDetails: string | null; otherConditions: string | null
