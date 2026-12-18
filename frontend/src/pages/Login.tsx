@@ -11,7 +11,7 @@ function Brand({ dark = false, size = 'h-11 w-11' }: { dark?: boolean; size?: st
     <div className="flex items-center gap-3">
       <img src="/icon-192.png" alt="" className={`${size} shrink-0 object-contain drop-shadow-[0_6px_14px_rgba(224,7,16,.35)]`} />
       <div className="leading-[1.05]">
-        <div className={`font-display text-[15px] font-extrabold uppercase tracking-[.06em] ${dark ? 'text-white' : 'text-ink'}`}>Quotation<br />Library</div>
+        <div className={`font-display text-[15px] font-bold uppercase tracking-[.06em] ${dark ? 'text-white' : 'text-ink'}`}>Quotation<br />Library</div>
         <div className="mt-1 font-display text-[9.5px] font-semibold uppercase tracking-[.22em] text-accent">Junior Processing Mill</div>
       </div>
     </div>
@@ -98,7 +98,7 @@ export default function Login() {
         <div className="relative"><Brand dark /></div>
         <div className="relative"><ScanArt /></div>
         <div className="animate-in relative" style={d(200)}>
-          <h2 className="font-display text-[34px] font-extrabold uppercase leading-[1.05] tracking-[.01em] text-white">
+          <h2 className="font-display text-[34px] font-bold uppercase leading-[1.05] tracking-[.01em] text-white">
             Digitize. <span className="text-accent">Analyze.</span><br />Search. Compare.
           </h2>
           <p className="mt-3 max-w-md text-[14px] leading-relaxed text-[#a8a397]">Every quotation notebook page, searchable in seconds. Nothing is trusted until a person verifies it.</p>

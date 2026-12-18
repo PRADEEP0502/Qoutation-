@@ -13,10 +13,11 @@ export default {
         ink: 'rgb(var(--ink) / <alpha-value>)', soft: 'rgb(var(--soft) / <alpha-value>)', mute: 'rgb(var(--mute) / <alpha-value>)', line: 'rgb(var(--line) / <alpha-value>)',
         surface: 'rgb(var(--surface) / <alpha-value>)', page: 'rgb(var(--page) / <alpha-value>)', sunken: 'rgb(var(--sunken) / <alpha-value>)', hover: 'rgb(var(--hover) / <alpha-value>)',
       },
-      // Inter for reading; Archivo (wide cut) for capital-letter headings, labels and numbers that should stand out.
+      // Segoe UI on Windows, SF Pro Display on Apple devices (-apple-system is the same family there). Neither may be
+      // bundled, so phones without them (Android) fall back to the bundled Inter.
       fontFamily: {
-        sans: ['"Inter Variable"', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'system-ui', '"Segoe UI"', 'Roboto', 'sans-serif'],
-        display: ['"Archivo Variable"', '"Inter Variable"', 'system-ui', 'sans-serif'],
+        sans: ['"Segoe UI"', '"SF Pro Display"', '-apple-system', 'BlinkMacSystemFont', '"Inter Variable"', 'system-ui', 'Roboto', 'sans-serif'],
+        display: ['"Segoe UI"', '"SF Pro Display"', '-apple-system', 'BlinkMacSystemFont', '"Inter Variable"', 'system-ui', 'Roboto', 'sans-serif'],
         mono: ['ui-monospace', '"SF Mono"', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
       },
       boxShadow: { card: '0 1px 0 rgba(255,255,255,.7) inset, 0 1px 2px rgba(28,22,12,.05), 0 18px 40px -22px rgba(28,22,12,.22)' },

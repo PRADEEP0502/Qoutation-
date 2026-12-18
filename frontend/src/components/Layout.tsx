@@ -30,7 +30,7 @@ function Logo() {
     <div className="flex items-center gap-3 px-2">
       <img src="/icon-192.png" alt="Quotation Library" className="h-12 w-12 shrink-0 object-contain drop-shadow-[0_6px_14px_rgba(224,7,16,.35)]" />
       <div className="leading-tight">
-        <div className="font-display text-[14px] font-extrabold uppercase leading-[1.05] tracking-[.05em] text-white" style={{ fontStretch: '100%' }}>Quotation<br />Library</div>
+        <div className="font-display text-[14px] font-bold uppercase leading-[1.05] tracking-[.05em] text-white" style={{ fontStretch: '100%' }}>Quotation<br />Library</div>
         <div className="mt-1 whitespace-nowrap font-display text-[9.5px] font-semibold uppercase tracking-[.16em] text-[#ff8a80]" style={{ fontStretch: '100%' }}>Junior Processing Mill</div>
       </div>
     </div>
