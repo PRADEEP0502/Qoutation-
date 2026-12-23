@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Boxes, Download, Files, Info, Link2, Scale, Search, TrendingDown, TriangleAlert, X } from 'lucide-react'
 import { api, useLoad, type Quotation } from '@/services/api'
@@ -106,13 +106,20 @@ function ByItem({ onCompare }: { onCompare: (ids: number[]) => void }) {
   const [query, setQuery] = useState('')
   const [latestOnly, setLatestOnly] = useState(true)
   const [chosen, setChosen] = useState<string[]>([])
+  const [compared, setCompared] = useState<string[]>([]) // what the Compare button last showed
   const [picked, setPicked] = useState<number[]>([])
+  const results = useRef<HTMLElement>(null)
   const names = useLoad(() => api.itemNames(text.trim() || undefined), [text])
   const hist = useLoad(() => (query ? api.rateHistory(query) : Promise.resolve(null)), [query])
   const products = useMemo(() => (hist.data ? findProducts(hist.data.points) : []), [hist.data])
   // a search that finds a single product opens it straight away
-  useEffect(() => { setChosen(products.length === 1 ? [products[0].key] : []); setPicked([]) }, [products])
-  const sel = useMemo(() => products.filter(p => chosen.includes(p.key)), [products, chosen])
+  useEffect(() => { const one = products.length === 1 ? [products[0].key] : []; setChosen(one); setCompared(one); setPicked([]) }, [products])
+  const sel = useMemo(() => products.filter(p => compared.includes(p.key)), [products, compared])
+  const stale = chosen.length > 0 && (chosen.length !== compared.length || chosen.some(k => !compared.includes(k)))
+  const runCompare = () => {
+    setCompared(chosen); setPicked([])
+    setTimeout(() => results.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+  }
   const groups = useMemo(() => compareProducts(sel, latestOnly), [sel, latestOnly])
   const multi = sel.length > 1
   // full quotations can only be compared when the rows come from at least two different quotations
@@ -120,7 +127,7 @@ function ByItem({ onCompare }: { onCompare: (ids: number[]) => void }) {
   const quoteCount = new Set(shown.map(p => p.quotationId)).size
   const onlySupplier = quoteCount === 1 ? shown[0].supplier : null
   const toggle = (id: number) => setPicked(p => (p.includes(id) ? p.filter(x => x !== id) : p.length >= MAX ? p : [...p, id]))
-  const choose = (k: string) => { setChosen(c => (c.includes(k) ? c.filter(x => x !== k) : [...c, k])); setPicked([]) }
+  const choose = (k: string) => setChosen(c => (c.includes(k) ? c.filter(x => x !== k) : [...c, k]))
 
   const exportCsv = () => download('item-comparison.csv', toCsv([
     ['Item', 'Specification', 'Rank', 'Supplier', 'Date', 'Quantity', 'Unit', 'Rate per unit', 'GST %', 'Rate per unit with GST', 'Above lowest', 'Amount for their quantity', 'Quotation'],
@@ -151,36 +158,53 @@ function ByItem({ onCompare }: { onCompare: (ids: number[]) => void }) {
             <section className="space-y-3">
               <Step n={2} title="Choose the product"
                 hint={<>{products.length} product{products.length === 1 ? '' : 's'} found. Tick the one to compare. Tick more than one only if they can replace each other, e.g. the same pipe in two brands.</>}
-                right={products.length > 1 && <div className="flex gap-2">
-                  {chosen.length > 0 && <button className="btn-ghost" onClick={() => { setChosen([]); setPicked([]) }}>Clear</button>}
-                </div>} />
-              <div className="card max-h-[26rem] divide-y divide-line overflow-y-auto">
-                {products.map(p => {
-                  const on = chosen.includes(p.key)
-                  return (
-                    <label key={p.key} className={cn('flex cursor-pointer items-center gap-3 px-4 py-3 transition hover:bg-hover', on && 'bg-brand/[.05]')}>
-                      <input type="checkbox" className="h-4 w-4 shrink-0 accent-[#E00710]" checked={on} onChange={() => choose(p.key)} />
-                      <div className="min-w-0 flex-1">
-                        <div className={cn('break-words text-sm', on ? 'font-semibold text-ink' : 'font-medium text-ink')}>{p.label}</div>
-                        <div className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-mute">
-                          {p.spec && <span>{p.spec}</span>}
-                          {p.units.length === 1 && <span>per {p.units[0]}</span>}
-                          {p.units.length > 1 && <span className="text-amber-700">quoted in {p.units.join(' / ')}</span>}
-                          {p.latest && <span>latest {fmtDate(p.latest)}</span>}
-                        </div>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <div className="text-sm font-semibold text-ink">{p.lowest != null ? <>from {inr(p.lowest)}</> : <span className="font-normal text-mute">—</span>}</div>
-                        <div className="text-xs text-mute">{p.suppliers} supplier{p.suppliers === 1 ? '' : 's'}</div>
-                      </div>
-                    </label>
-                  )
-                })}
+ />
+              <div className="card overflow-hidden">
+                <div className="max-h-[26rem] overflow-auto">
+                  <table className="w-full">
+                    <thead className="sticky top-0 z-10 border-b border-line bg-sunken"><tr>
+                      <th className="th w-12" />
+                      <th className="th">Product</th>
+                      <th className="th hidden sm:table-cell">Unit</th>
+                      <th className="th text-right">Suppliers</th>
+                      <th className="th text-right">Lowest rate</th>
+                      <th className="th hidden text-right md:table-cell">Latest quote</th>
+                    </tr></thead>
+                    <tbody className="divide-y divide-line">
+                      {products.map(p => {
+                        const on = chosen.includes(p.key)
+                        return (
+                          <tr key={p.key} onClick={() => choose(p.key)} className={cn('cursor-pointer transition hover:bg-hover', on && 'bg-brand/[.05]')}>
+                            <td className="td"><input type="checkbox" aria-label={`Choose ${p.label}`} className="h-4 w-4 accent-[#E00710]" checked={on} onChange={() => choose(p.key)} onClick={e => e.stopPropagation()} /></td>
+                            <td className="td">
+                              <div className={cn('break-words text-sm text-ink', on ? 'font-semibold' : 'font-medium')}>{p.label}</div>
+                              {(!!p.spec || p.units.length > 0) &&<div className="mt-0.5 text-xs text-mute sm:hidden">{[p.spec, p.units.join(' / ') && `per ${p.units.join(' / ')}`].filter(Boolean).join(' · ')}</div>}
+                              {p.spec && <div className="mt-0.5 hidden text-xs text-mute sm:block">{p.spec}</div>}
+                            </td>
+                            <td className={cn('td hidden text-sm sm:table-cell', p.units.length > 1 ? 'text-amber-700' : 'text-soft')}>{p.units.join(' / ') || '—'}</td>
+                            <td className="td text-right text-sm text-soft">{p.suppliers}</td>
+                            <td className="td whitespace-nowrap text-right text-sm font-semibold text-ink">{p.lowest != null ? inr(p.lowest) : <span className="font-normal text-mute">—</span>}</td>
+                            <td className="td hidden whitespace-nowrap text-right text-sm text-soft md:table-cell">{p.latest ? fmtDate(p.latest) : '—'}</td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface px-4 py-3">
+                  <span className="text-sm text-soft">{chosen.length ? <><b className="text-ink">{chosen.length}</b> product{chosen.length === 1 ? '' : 's'} selected</> : 'Tick one or more products'}</span>
+                  <div className="flex gap-2">
+                    {chosen.length > 0 && <button className="btn-ghost" onClick={() => { setChosen([]); setCompared([]); setPicked([]) }}>Clear</button>}
+                    <button className="btn-primary" disabled={!chosen.length || !stale && compared.length > 0} onClick={runCompare}>
+                      <Scale size={15} /> {compared.length && !stale ? 'Compared' : `Compare${chosen.length > 1 ? ` ${chosen.length} products` : ''}`}
+                    </button>
+                  </div>
+                </div>
               </div>
             </section>
 
             {/* 3 · compare suppliers */}
-            <section className="space-y-3">
+            <section ref={results} className="scroll-mt-20 space-y-3">
               <Step n={3} title="Compare suppliers"
                 hint={sel.length ? 'Ranked on the rate for one unit, so 3 nos from one supplier and 1 nos from another are compared per piece.' : undefined}
                 right={sel.length > 0 && <div className="flex flex-wrap items-center gap-3">
@@ -190,7 +214,8 @@ function ByItem({ onCompare }: { onCompare: (ids: number[]) => void }) {
                   </label>
                   <button className="btn-ghost" onClick={exportCsv}><Download size={15} /> CSV</button>
                 </div>} />
-              {!sel.length ? <Empty>Tick a product above to compare its suppliers.</Empty>
+              {stale && sel.length > 0 && <p className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-800"><Info size={15} /> Your selection changed. Press Compare to update this table.</p>}
+              {!sel.length ? <Empty>Tick a product above and press Compare.</Empty>
                 : groups.map((g, gi) => <ItemTable key={gi} g={g} multi={multi} picked={picked} toggle={toggle} />)}
               {groups.length > 1 && <p className="flex items-start gap-2 text-xs text-mute"><Info size={14} className="mt-px shrink-0" /> Quotes in different units are kept in separate tables, because their rates cannot be compared.</p>}
             </section>
