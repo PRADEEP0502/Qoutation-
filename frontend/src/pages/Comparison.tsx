@@ -112,6 +112,10 @@ function ByItem({ onCompare }: { onCompare: (ids: number[]) => void }) {
   const sel = useMemo(() => products.filter(p => chosen.includes(p.key)), [products, chosen])
   const groups = useMemo(() => compareProducts(sel, latestOnly), [sel, latestOnly])
   const multi = sel.length > 1
+  // full quotations can only be compared when the rows come from at least two different quotations
+  const shown = groups.flatMap(g => g.entries.map(e => e.point))
+  const quoteCount = new Set(shown.map(p => p.quotationId)).size
+  const onlySupplier = quoteCount === 1 ? shown[0].supplier : null
   const toggle = (id: number) => setPicked(p => (p.includes(id) ? p.filter(x => x !== id) : p.length >= MAX ? p : [...p, id]))
   const choose = (k: string) => { setChosen(c => (c.includes(k) ? c.filter(x => x !== k) : [...c, k])); setPicked([]) }
 
@@ -154,7 +158,7 @@ function ByItem({ onCompare }: { onCompare: (ids: number[]) => void }) {
                     <label key={p.key} className={cn('flex cursor-pointer items-center gap-3 px-4 py-3 transition hover:bg-hover', on && 'bg-brand/[.05]')}>
                       <input type="checkbox" className="h-4 w-4 shrink-0 accent-[#E00710]" checked={on} onChange={() => choose(p.key)} />
                       <div className="min-w-0 flex-1">
-                        <div className={cn('truncate text-sm', on ? 'font-semibold text-ink' : 'font-medium text-ink')}>{p.label}</div>
+                        <div className={cn('break-words text-sm', on ? 'font-semibold text-ink' : 'font-medium text-ink')}>{p.label}</div>
                         <div className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-mute">
                           {p.spec && <span>{p.spec}</span>}
                           {p.units.length === 1 && <span>per {p.units[0]}</span>}
@@ -189,8 +193,17 @@ function ByItem({ onCompare }: { onCompare: (ids: number[]) => void }) {
             </section>
 
             {/* 4 · full quotations */}
-            {sel.length > 0 && (
-              <section className="sticky bottom-20 z-20 rounded-xl border border-line bg-surface/95 px-3 py-2 shadow-card backdrop-blur sm:px-4 sm:py-3 md:bottom-4">
+            {sel.length > 0 && quoteCount < 2 && groups.some(g => g.entries.length) && (
+              <section className="flex items-start gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-sm">
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-sunken font-display text-xs font-bold text-mute">4</span>
+                <div>
+                  <div className="font-semibold text-ink">Nothing to compare yet</div>
+                  <div className="text-soft">All these rates come from one quotation{onlySupplier ? <> (<b className="text-ink">{onlySupplier}</b>)</> : ''}. Tick another product above, or upload another supplier’s quotation for it, to compare.</div>
+                </div>
+              </section>
+            )}
+            {sel.length > 0 && quoteCount >= 2 && (
+              <section className={cn('z-20 rounded-xl border border-line bg-surface/95 px-3 py-2 shadow-card backdrop-blur sm:px-4 sm:py-3', picked.length >= 2 && 'sticky bottom-20 md:bottom-4')}>
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
                     <span className="hidden h-7 w-7 shrink-0 place-items-center rounded-full bg-brand font-display text-xs font-bold text-white sm:grid">4</span>
@@ -225,7 +238,10 @@ function ItemTable({ g, multi, picked, toggle }: { g: ItemGroup; multi: boolean;
           <h2 className="text-[15px] text-ink">{g.label}</h2>
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-mute">
             {g.spec && <span>{g.spec} ·</span>}
-            <span>{g.entries.length} supplier quote{g.entries.length === 1 ? '' : 's'}</span>
+            <span>{(() => {
+              const s = new Set(g.entries.map(e => e.point.supplier?.trim().toLowerCase() ?? `#${e.point.quotationId}`)).size
+              return `${s} supplier${s === 1 ? '' : 's'}${g.entries.length > s ? ` · ${g.entries.length} rates` : ''}`
+            })()}</span>
             {g.unit && <span>· per {g.unit}</span>}
             {g.qtyDiffers && <Badge tone="warn">quantities differ</Badge>}
           </div>
@@ -256,8 +272,10 @@ function ItemTable({ g, multi, picked, toggle }: { g: ItemGroup; multi: boolean;
                 const best = g.best.includes(i), worst = g.worst.includes(i), p = e.point
                 return (
                   <tr key={p.quotationId + '-' + i} className={cn('align-top', best && 'bg-emerald-500/[.06]', worst && 'bg-red-500/[.04]')}>
-                    <td className="td"><input type="checkbox" aria-label="Pick quotation" className="h-4 w-4 accent-[#E00710]" checked={picked.includes(p.quotationId)}
-                      onChange={() => toggle(p.quotationId)} disabled={!picked.includes(p.quotationId) && picked.length >= MAX} /></td>
+                    <td className="td">{g.entries.findIndex(x => x.point.quotationId === p.quotationId) === i
+                      ? <input type="checkbox" aria-label="Pick quotation" className="h-4 w-4 accent-[#E00710]" checked={picked.includes(p.quotationId)}
+                        onChange={() => toggle(p.quotationId)} disabled={!picked.includes(p.quotationId) && picked.length >= MAX} />
+                      : <span className="block text-[11px] leading-tight text-mute" title="This line is in the same quotation as a row above">same quote ↑</span>}</td>
                     <td className="td font-semibold text-mute">{i + 1}</td>
                     <td className="td">
                       <div className="font-medium text-ink">{p.supplier ?? 'Unknown supplier'}</div>
