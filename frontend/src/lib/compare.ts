@@ -18,7 +18,12 @@ export interface Row {
   qtyDiffers: boolean              // suppliers quoted different quantities: ranked on the unit rate, never on the amount
   common: boolean                  // every quotation has it with a rate and the units agree
   refQty: number                   // the quantity used to price this item for every supplier
+  keys: (string | null)[]          // per quotation: itemKey of the line in this row
+  manual: boolean                  // the user said these lines are the same item
 }
+
+/** Identifies one line: quotation position and line position. */
+export const itemKey = (qi: number, li: number) => `${qi}:${li}`
 export interface FairTotals {
   rows: number                     // common items used
   basic: number[]                  // per quotation: sum of rate × refQty over the common items
@@ -79,20 +84,39 @@ const extremes = (vals: (number | null)[]) => {
   return { best: idx.filter(x => Math.abs(x[0] - lo) < 0.005).map(x => x[1]), worst: idx.filter(x => Math.abs(x[0] - hi) < 0.005).map(x => x[1]) }
 }
 
-export function compareQuotations(qs: Quotation[]): CompareResult {
+/**
+ * `links` are lines the user matched by hand (each a list of itemKeys from different quotations). They form their
+ * own rows and are left out of the automatic matching.
+ */
+export function compareQuotations(qs: Quotation[], links: string[][] = []): CompareResult {
   const n = qs.length
-  // group items into products across quotations
-  const groups: { items: (Item | null)[] }[] = []
-  qs.forEach((q, qi) => q.items.forEach(it => {
+  const groups: { items: (Item | null)[]; keys: (string | null)[]; manual: boolean }[] = []
+  const linked = new Set<string>()
+  for (const link of links) {
+    const g = { items: Array<Item | null>(n).fill(null), keys: Array<string | null>(n).fill(null), manual: true }
+    for (const k of link) {
+      const [qi, li] = k.split(':').map(Number)
+      const it = qs[qi]?.items[li]
+      if (!it || g.items[qi]) continue
+      g.items[qi] = it; g.keys[qi] = k; linked.add(k)
+    }
+    if (g.items.filter(Boolean).length >= 2) groups.push(g)
+    else g.keys.forEach(k => k && linked.delete(k))
+  }
+  // group the other items into products across quotations
+  qs.forEach((q, qi) => q.items.forEach((it, li) => {
+    const key = itemKey(qi, li)
+    if (linked.has(key)) return
     if (!it.itemName && !it.modelNumber && !it.capacity) return
     let bestG = -1, bestScore = 0
     groups.forEach((g, gi) => {
-      if (g.items[qi]) return // one item per quotation per product
+      if (g.manual || g.items[qi]) return // one item per quotation per product; hand-made rows stay as made
       const score = Math.max(...g.items.filter((x): x is Item => !!x).map(x => sameProduct(x, it)))
       if (score >= 0.6 && score > bestScore) { bestScore = score; bestG = gi }
     })
-    if (bestG < 0) { groups.push({ items: Array(n).fill(null) }); bestG = groups.length - 1 }
+    if (bestG < 0) { groups.push({ items: Array(n).fill(null), keys: Array(n).fill(null), manual: false }); bestG = groups.length - 1 }
     groups[bestG].items[qi] = it
+    groups[bestG].keys[qi] = key
   }))
 
   const rows: Row[] = groups.map(g => {
@@ -113,7 +137,7 @@ export function compareQuotations(qs: Quotation[]): CompareResult {
     return {
       label: lead.itemName ?? lead.modelNumber ?? 'Item',
       spec: [lead.capacity, lead.modelNumber, lead.brand].filter(Boolean).join(' · '),
-      cells, best, worst, unitMismatch, useGst, refQty,
+      cells, best, worst, unitMismatch, useGst, refQty, keys: g.keys, manual: g.manual,
       qtyDiffers: new Set(present.map(c => c.qty).filter(v => v != null)).size > 1,
       common: !unitMismatch && cells.every(c => c?.rate != null),
     }

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Boxes, Download, Files, Info, Scale, Search, TrendingDown, TriangleAlert } from 'lucide-react'
+import { Boxes, Download, Files, Info, Link2, Scale, Search, TrendingDown, TriangleAlert, X } from 'lucide-react'
 import { api, useLoad, type Quotation } from '@/services/api'
 import { Async, Badge, Empty, PageHeader, StatusBadge } from '@/components/ui'
 import { cn, download, fmtDate, inr, toCsv } from '@/lib/format'
-import { compareProducts, compareQuotations, findProducts, type CompareResult, type ItemGroup } from '@/lib/compare'
+import { compareProducts, compareQuotations, findProducts, type CompareResult, type ItemGroup, type Row } from '@/lib/compare'
 
 const MAX = 4
 const pct = (a: number, b: number) => (b ? ((a - b) / b) * 100 : 0)
@@ -20,7 +20,10 @@ export default function Comparison() {
   const cmp = useLoad(() => (picked.length >= 2 ? api.compare(picked) : Promise.resolve(null)), [picked.join(',')])
   // keep the order in which they were picked
   const sel = useMemo(() => picked.map(id => cmp.data?.quotations.find(q => q.id === id)).filter((q): q is Quotation => !!q), [cmp.data, picked])
-  const res = useMemo(() => (sel.length >= 2 ? compareQuotations(sel) : null), [sel])
+  // lines the user matched by hand; they belong to this set of quotations only
+  const [links, setLinks] = useState<string[][]>([])
+  useEffect(() => setLinks([]), [picked.join(',')])
+  const res = useMemo(() => (sel.length >= 2 ? compareQuotations(sel, links) : null), [sel, links])
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -40,7 +43,7 @@ export default function Comparison() {
         : <>
           <ByQuotation picked={picked} setPicked={setPicked} />
           {picked.length >= 2 && <Async loading={cmp.loading && !cmp.data} error={cmp.error}>
-            {res && <Result qs={sel} res={res} />}
+            {res && <Result qs={sel} res={res} links={links} setLinks={setLinks} />}
           </Async>}
         </>}
     </div>
@@ -321,7 +324,9 @@ function sameQtyText(res: CompareResult) {
   return 'each priced at the same quantity for every supplier'
 }
 
-function Result({ qs, res }: { qs: Quotation[]; res: CompareResult }) {
+function Result({ qs, res, links, setLinks }: { qs: Quotation[]; res: CompareResult; links: string[][]; setLinks: React.Dispatch<React.SetStateAction<string[][]>> }) {
+  const compared = res.rows.filter(r => priced(r) >= 2 || r.cells.filter(Boolean).length >= 2)
+  const loose = res.rows.filter(r => !compared.includes(r))
   const name = (i: number) => qs[i].supplierName ?? `Quotation #${qs[i].id}`
   const fair = res.fair
   const fairVals = fair ? (fair.useGst ? fair.withGst.map(v => v!) : fair.basic) : []
@@ -400,53 +405,8 @@ function Result({ qs, res }: { qs: Quotation[]; res: CompareResult }) {
       </section>
 
       {/* item by item */}
-      <section className="card overflow-hidden">
-        <div className="border-b border-line px-5 py-4"><h2 className="text-[15px] text-ink">Item by item · rate per unit</h2></div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px]">
-            <thead className="border-b border-line"><tr>
-              <th className="th sticky left-0 z-10 w-56 bg-sunken">Item</th>
-              {qs.map((q, i) => <th key={q.id} className="th text-ink">{name(i)}{q.status !== 'VERIFIED' && <span className="ml-1.5"><StatusBadge status={q.status} /></span>}</th>)}
-            </tr></thead>
-            <tbody className="divide-y divide-line">
-              {res.rows.map((r, ri) => (
-                <tr key={ri} className="align-top">
-                  <td className="td sticky left-0 z-10 bg-surface">
-                    <div className="font-medium text-ink">{r.label}</div>
-                    {r.spec && <div className="text-xs text-mute">{r.spec}</div>}
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {!r.common && <Badge>only {r.cells.filter(Boolean).length} of {qs.length}</Badge>}
-                      {r.unitMismatch && <Badge tone="warn">units differ</Badge>}
-                      {r.qtyDiffers && !r.unitMismatch && <Badge tone="warn">qty differs · ranked per unit</Badge>}
-                    </div>
-                    {r.common && r.qtyDiffers && <div className="mt-1 text-[11px] text-mute">Like-for-like priced at {qtyText(r.refQty, r.cells.find(c => c?.unit)?.unit ?? null)} for everyone</div>}
-                  </td>
-                  {r.cells.map((c, i) => {
-                    const best = r.best.includes(i), worst = r.worst.includes(i)
-                    return (
-                      <td key={i} className={cn('td', best && 'bg-emerald-500/[.06]', worst && 'bg-red-500/[.04]')}>
-                        {!c ? <span className="text-xs italic text-mute">not quoted</span> : (
-                          <>
-                            <div className={cn('font-semibold', r.useGst ? 'text-ink' : best ? 'text-emerald-700' : worst ? 'text-red-600' : 'text-ink')}>
-                              {c.rate != null ? inr(c.rate) : <span className="font-normal text-mute">no rate</span>}
-                              {c.unit && c.rate != null && <span className="text-xs font-normal text-mute"> / {c.unit}</span>}
-                              {c.derived && <span className="ml-1 text-[10px] font-normal text-mute">calc.</span>}
-                            </div>
-                            {r.useGst && c.rateGst != null && <div className={cn('text-xs', best ? 'text-emerald-700' : worst ? 'text-red-600' : 'text-soft')}>{inr(round2(c.rateGst))} with {qs[i].gstPercent}% GST</div>}
-                            <div className="mt-0.5 text-xs text-mute">{[qtyText(c.qty, c.unit) && `Qty ${qtyText(c.qty, c.unit)}`, c.amount != null && `= ${inr(c.amount)}`].filter(Boolean).join(' ')}</div>
-                            {best && <div className="mt-1"><Badge tone="ok">Lowest</Badge></div>}
-                            {worst && <div className="mt-1"><Badge tone="bad">Highest</Badge></div>}
-                          </>
-                        )}
-                      </td>
-                    )
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <ComparedItems qs={qs} rows={compared} links={links} setLinks={setLinks} />
+      {loose.length > 0 && <Unmatched qs={qs} rows={loose} onLink={keys => setLinks(l => [...l, keys])} />}
 
       {/* totals and terms */}
       <section className="card overflow-hidden">
@@ -511,5 +471,132 @@ function Line({ label, qs, v }: { label: string; qs: Quotation[]; v: (q: Quotati
       <td className="td sticky left-0 z-10 w-56 bg-surface text-xs font-bold uppercase tracking-[.1em] text-mute">{label}</td>
       {qs.map(q => <td key={q.id} className="td break-words text-soft">{v(q)}</td>)}
     </tr>
+  )
+}
+
+const keysOf = (r: Row) => r.keys.filter((k): k is string => !!k).sort().join('|')
+const priced = (r: Row) => r.cells.filter(c => c?.rate != null).length
+
+/** Items quoted by at least two of the suppliers, ranked on the rate per unit. */
+function ComparedItems({ qs, rows, links, setLinks }: { qs: Quotation[]; rows: Row[]; links: string[][]; setLinks: React.Dispatch<React.SetStateAction<string[][]>> }) {
+  const name = (i: number) => qs[i].supplierName ?? `Quotation #${qs[i].id}`
+  const unlink = (r: Row) => setLinks(links.filter(l => [...l].sort().join('|') !== keysOf(r)))
+  return (
+    <section className="card overflow-hidden">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-5 py-4">
+        <h2 className="text-[15px] text-ink">Item by item · rate per unit</h2>
+        <span className="text-xs text-mute">{rows.length} item{rows.length === 1 ? '' : 's'} compared</span>
+      </div>
+      {!rows.length ? <p className="px-5 py-6 text-sm text-soft">No item appears in two of these quotations yet. Match them by hand below.</p> : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] table-fixed">
+            <colgroup><col className="w-[30%]" />{qs.map(q => <col key={q.id} />)}<col className="w-[14%]" /></colgroup>
+            <thead className="border-b border-line"><tr>
+              <th className="th sticky left-0 z-10 bg-sunken">Item</th>
+              {qs.map((q, i) => <th key={q.id} className="th text-ink">{name(i)}{q.status !== 'VERIFIED' && <span className="ml-1.5"><StatusBadge status={q.status} /></span>}</th>)}
+              <th className="th text-right">Difference</th>
+            </tr></thead>
+            <tbody className="divide-y divide-line">
+              {rows.map(r => {
+                const vals = r.cells.map(c => (r.useGst ? c?.rateGst : c?.rate) ?? null)
+                const lo = r.best.length ? vals[r.best[0]]! : null, hi = r.worst.length ? vals[r.worst[0]]! : null
+                const unit = r.cells.find(c => c?.unit)?.unit
+                return (
+                  <tr key={keysOf(r)} className="align-top">
+                    <td className="td sticky left-0 z-10 bg-surface">
+                      <div className="break-words font-medium text-ink">{r.label}</div>
+                      {r.spec && <div className="text-xs text-mute">{r.spec}</div>}
+                      {r.manual && <div className="mt-1 text-xs text-soft">{r.cells.map(c => c?.item.itemName).filter((x, i, a) => x && a.indexOf(x) === i).join(' = ')}</div>}
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        {r.manual && <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-semibold text-sky-700">
+                          Matched by you
+                          <button className="-mr-0.5 rounded-full p-0.5 hover:bg-sky-500/20" title="Undo this match" aria-label="Undo this match" onClick={() => unlink(r)}><X size={11} /></button>
+                        </span>}
+                        {r.unitMismatch && <Badge tone="warn">units differ</Badge>}
+                        {!r.common && !r.unitMismatch && <span className="text-[11px] text-mute">{r.cells.filter(Boolean).length} of {qs.length} quoted</span>}
+                        {r.qtyDiffers && !r.unitMismatch && <span className="text-[11px] text-mute">qty differs · per unit</span>}
+                      </div>
+                    </td>
+                    {r.cells.map((c, i) => {
+                      const best = r.best.includes(i), worst = r.worst.includes(i)
+                      return (
+                        <td key={i} className={cn('td', best && 'bg-emerald-500/[.07]', worst && 'bg-red-500/[.04]')}>
+                          {!c ? <span className="text-xs text-mute">—</span> : (
+                            <>
+                              <div className="flex flex-wrap items-baseline gap-x-1.5">
+                                <span className={cn('text-[15px] font-semibold', best ? 'text-emerald-700' : worst ? 'text-red-600' : 'text-ink')}>
+                                  {c.rate != null ? inr(r.useGst && c.rateGst != null ? round2(c.rateGst) : c.rate) : <span className="text-sm font-normal text-mute">no rate</span>}
+                                </span>
+                                {c.unit && c.rate != null && <span className="text-xs text-mute">/ {c.unit}</span>}
+                                {c.derived && <span className="text-[10px] text-mute">calc.</span>}
+                              </div>
+                              {c.rate != null && <div className="text-xs text-mute">{r.useGst && c.rateGst != null ? `${inr(c.rate)} + ${qs[i].gstPercent}% GST` : qs[i].gstPercent != null ? 'before GST' : 'GST not stated'}</div>}
+                              <div className="text-xs text-mute">{[qtyText(c.qty, c.unit) && `Qty ${qtyText(c.qty, c.unit)}`, c.amount != null && `= ${inr(c.amount)}`].filter(Boolean).join(' ')}</div>
+                              {best && <div className="mt-1.5"><Badge tone="ok">Lowest</Badge></div>}
+                              {worst && <div className="mt-1.5"><Badge tone="bad">Highest</Badge></div>}
+                            </>
+                          )}
+                        </td>
+                      )
+                    })}
+                    <td className="td text-right">
+                      {lo != null && hi != null ? <>
+                        <div className="font-semibold text-ink">{inr(round2(hi - lo))}{unit && <span className="text-xs font-normal text-mute"> / {unit}</span>}</div>
+                        <div className="text-xs text-mute">{pct(hi, lo).toFixed(1)}% more</div>
+                      </> : <span className="text-xs text-mute">{r.unitMismatch ? 'not comparable' : 'same price'}</span>}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** Lines only one supplier quoted. The user can tick lines from different suppliers and compare them as one item. */
+function Unmatched({ qs, rows, onLink }: { qs: Quotation[]; rows: Row[]; onLink: (keys: string[]) => void }) {
+  const [sel, setSel] = useState<string[]>([]) // at most one per quotation
+  const name = (i: number) => qs[i].supplierName ?? `Quotation #${qs[i].id}`
+  const byQuote = qs.map((_, qi) => rows.filter(r => r.cells[qi]).map(r => ({ key: r.keys[qi]!, cell: r.cells[qi]! })))
+  const pick = (qi: number, key: string) => setSel(s => (s.includes(key) ? s.filter(k => k !== key) : [...s.filter(k => !k.startsWith(qi + ':')), key]))
+  const link = () => { onLink(sel); setSel([]) }
+  return (
+    <section className="card overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
+        <div>
+          <h2 className="text-[15px] text-ink">Not matched · {rows.length} line{rows.length === 1 ? '' : 's'}</h2>
+          <p className="mt-0.5 text-sm text-soft">Only one supplier quoted these, or the names differ too much to match. If two of them are the same item, tick one in each column and compare.</p>
+        </div>
+        <button className="btn-primary" disabled={sel.length < 2} onClick={link}><Link2 size={15} /> Compare as same item{sel.length >= 2 ? ` (${sel.length})` : ''}</button>
+      </div>
+      <div className={cn('grid divide-y divide-line sm:divide-x sm:divide-y-0', qs.length === 2 ? 'sm:grid-cols-2' : qs.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2 lg:grid-cols-4')}>
+        {byQuote.map((lines, qi) => (
+          <div key={qs[qi].id} className="min-w-0">
+            <div className="border-b border-line bg-sunken/50 px-4 py-2.5 text-xs font-semibold uppercase tracking-[.08em] text-ink">{name(qi)}</div>
+            {!lines.length ? <p className="px-4 py-3 text-xs text-mute">Nothing left — every line is compared above.</p> : (
+              <ul className="divide-y divide-line">
+                {lines.map(({ key, cell }) => {
+                  const on = sel.includes(key)
+                  return (
+                    <li key={key}>
+                      <label className={cn('flex cursor-pointer items-start gap-3 px-4 py-2.5 transition hover:bg-hover', on && 'bg-brand/[.06]')}>
+                        <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[#E00710]" checked={on} onChange={() => pick(qi, key)} />
+                        <span className="min-w-0 flex-1">
+                          <span className={cn('block break-words text-sm', on ? 'font-semibold text-ink' : 'text-ink')}>{cell.item.itemName ?? cell.item.modelNumber ?? 'Item'}</span>
+                          <span className="block text-xs text-mute">{cell.rate != null ? <>{inr(cell.rate)}{cell.unit ? ` / ${cell.unit}` : ''}</> : 'no rate'}{qtyText(cell.qty, cell.unit) ? ` · Qty ${qtyText(cell.qty, cell.unit)}` : ''}</span>
+                        </span>
+                      </label>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
   )
 }
