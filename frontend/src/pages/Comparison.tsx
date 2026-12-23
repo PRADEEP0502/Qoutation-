@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Boxes, Download, Files, Info, Scale, TrendingDown, TriangleAlert } from 'lucide-react'
+import { Boxes, Download, Files, Info, Scale, Search, TrendingDown, TriangleAlert } from 'lucide-react'
 import { api, useLoad, type Quotation } from '@/services/api'
 import { Async, Badge, Empty, PageHeader, StatusBadge } from '@/components/ui'
 import { cn, download, fmtDate, inr, toCsv } from '@/lib/format'
-import { compareItems, compareQuotations, type CompareResult, type ItemGroup } from '@/lib/compare'
+import { compareProducts, compareQuotations, findProducts, type CompareResult, type ItemGroup } from '@/lib/compare'
 
 const MAX = 4
 const pct = (a: number, b: number) => (b ? ((a - b) / b) * 100 : 0)
@@ -83,15 +83,37 @@ function ByQuotation({ picked, setPicked }: { picked: number[]; setPicked: React
   )
 }
 
+function Step({ n, title, hint, right }: { n: number; title: string; hint?: React.ReactNode; right?: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex items-start gap-3">
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand font-display text-xs font-bold text-white">{n}</span>
+        <div>
+          <h2 className="text-[15px] leading-7 text-ink">{title}</h2>
+          {hint && <p className="text-sm text-soft">{hint}</p>}
+        </div>
+      </div>
+      {right}
+    </div>
+  )
+}
+
 function ByItem({ onCompare }: { onCompare: (ids: number[]) => void }) {
   const [text, setText] = useState('')
   const [query, setQuery] = useState('')
   const [latestOnly, setLatestOnly] = useState(true)
+  const [chosen, setChosen] = useState<string[]>([])
   const [picked, setPicked] = useState<number[]>([])
   const names = useLoad(() => api.itemNames(text.trim() || undefined), [text])
   const hist = useLoad(() => (query ? api.rateHistory(query) : Promise.resolve(null)), [query])
-  const groups = useMemo(() => (hist.data ? compareItems(hist.data.points, latestOnly) : []), [hist.data, latestOnly])
+  const products = useMemo(() => (hist.data ? findProducts(hist.data.points) : []), [hist.data])
+  // a search that finds a single product opens it straight away
+  useEffect(() => { setChosen(products.length === 1 ? [products[0].key] : []); setPicked([]) }, [products])
+  const sel = useMemo(() => products.filter(p => chosen.includes(p.key)), [products, chosen])
+  const groups = useMemo(() => compareProducts(sel, latestOnly), [sel, latestOnly])
+  const multi = sel.length > 1
   const toggle = (id: number) => setPicked(p => (p.includes(id) ? p.filter(x => x !== id) : p.length >= MAX ? p : [...p, id]))
+  const choose = (k: string) => { setChosen(c => (c.includes(k) ? c.filter(x => x !== k) : [...c, k])); setPicked([]) }
 
   const exportCsv = () => download('item-comparison.csv', toCsv([
     ['Item', 'Specification', 'Rank', 'Supplier', 'Date', 'Quantity', 'Unit', 'Rate per unit', 'GST %', 'Rate per unit with GST', 'Above lowest', 'Amount for their quantity', 'Quotation'],
@@ -100,45 +122,100 @@ function ByItem({ onCompare }: { onCompare: (ids: number[]) => void }) {
   ]), 'text/csv')
 
   return (
-    <>
-      <form className="flex flex-wrap items-center gap-3" onSubmit={e => { e.preventDefault(); setQuery(text.trim()); setPicked([]) }}>
-        <input className="input max-w-md" placeholder="Item, e.g. 5 ton hydraulic press" value={text} onChange={e => setText(e.target.value)} list="item-names" />
-        <datalist id="item-names">{(names.data ?? []).map(n => <option key={n} value={n} />)}</datalist>
-        <button className="btn-primary" disabled={!text.trim()}>Compare item</button>
-        <label className="flex cursor-pointer items-center gap-2 text-sm text-soft">
-          <input type="checkbox" className="h-4 w-4 accent-[#E00710]" checked={latestOnly} onChange={e => setLatestOnly(e.target.checked)} />
-          Latest quote per supplier only
-        </label>
-      </form>
-
-      {!query && <Empty>Type an item to see every supplier’s rate for it, cheapest first.</Empty>}
-      {query && <Async loading={hist.loading} error={hist.error}>
-        {hist.data && (!groups.length ? <Empty>No verified quotation has “{query}”.</Empty> : (
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-center gap-3">
-              <p className="flex flex-1 items-start gap-2 text-sm text-soft"><Info size={16} className="mt-0.5 shrink-0 text-mute" />
-                Ranked on the rate for one unit. Quantities and amounts are shown for reference only, so 3 nos from one supplier and 1 nos from another are compared per piece.
-                {groups.length > 1 && ' Different capacities, models or units are kept in separate tables.'}</p>
-              <button className="btn-ghost" onClick={exportCsv}><Download size={15} /> CSV</button>
-            </div>
-            {groups.map((g, gi) => <ItemTable key={gi} g={g} picked={picked} toggle={toggle} />)}
-            {picked.length > 0 && (
-              <div className="sticky bottom-20 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface/95 px-4 py-3 shadow-card backdrop-blur md:bottom-4">
-                <span className="text-sm text-soft"><b className="text-ink">{picked.length}</b> quotation{picked.length === 1 ? '' : 's'} picked{picked.length < 2 ? ' — pick one more' : ''}</span>
-                <div className="flex gap-2">
-                  <button className="btn-ghost" onClick={() => setPicked([])}>Clear</button>
-                  <button className="btn-primary" disabled={picked.length < 2} onClick={() => onCompare(picked)}>Compare full quotations</button>
-                </div>
-              </div>
-            )}
+    <div className="space-y-6">
+      {/* 1 · search */}
+      <section className="space-y-3">
+        <Step n={1} title="Search an item" />
+        <form className="flex flex-wrap items-center gap-3" onSubmit={e => { e.preventDefault(); setQuery(text.trim()) }}>
+          <div className="relative w-full max-w-md">
+            <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mute" />
+            <input className="input pl-9" placeholder="e.g. cpvc pipe, 5 ton hydraulic press" value={text} onChange={e => setText(e.target.value)} list="item-names" />
           </div>
+          <datalist id="item-names">{(names.data ?? []).map(n => <option key={n} value={n} />)}</datalist>
+          <button className="btn-primary" disabled={!text.trim()}>Find products</button>
+        </form>
+      </section>
+
+      {!query && <Empty>Search an item, pick the exact product, and see every supplier’s rate for it, cheapest first.</Empty>}
+      {query && <Async loading={hist.loading} error={hist.error}>
+        {hist.data && (!products.length ? <Empty>No verified quotation has “{query}”.</Empty> : (
+          <>
+            {/* 2 · choose products */}
+            <section className="space-y-3">
+              <Step n={2} title="Choose the product"
+                hint={<>{products.length} product{products.length === 1 ? '' : 's'} found. Tick the one to compare. Tick more than one only if they can replace each other, e.g. the same pipe in two brands.</>}
+                right={products.length > 1 && <div className="flex gap-2">
+                  {chosen.length > 0 && <button className="btn-ghost" onClick={() => { setChosen([]); setPicked([]) }}>Clear</button>}
+                </div>} />
+              <div className="card max-h-[26rem] divide-y divide-line overflow-y-auto">
+                {products.map(p => {
+                  const on = chosen.includes(p.key)
+                  return (
+                    <label key={p.key} className={cn('flex cursor-pointer items-center gap-3 px-4 py-3 transition hover:bg-hover', on && 'bg-brand/[.05]')}>
+                      <input type="checkbox" className="h-4 w-4 shrink-0 accent-[#E00710]" checked={on} onChange={() => choose(p.key)} />
+                      <div className="min-w-0 flex-1">
+                        <div className={cn('truncate text-sm', on ? 'font-semibold text-ink' : 'font-medium text-ink')}>{p.label}</div>
+                        <div className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-mute">
+                          {p.spec && <span>{p.spec}</span>}
+                          {p.units.length === 1 && <span>per {p.units[0]}</span>}
+                          {p.units.length > 1 && <span className="text-amber-700">quoted in {p.units.join(' / ')}</span>}
+                          {p.latest && <span>latest {fmtDate(p.latest)}</span>}
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <div className="text-sm font-semibold text-ink">{p.lowest != null ? <>from {inr(p.lowest)}</> : <span className="font-normal text-mute">—</span>}</div>
+                        <div className="text-xs text-mute">{p.suppliers} supplier{p.suppliers === 1 ? '' : 's'}</div>
+                      </div>
+                    </label>
+                  )
+                })}
+              </div>
+            </section>
+
+            {/* 3 · compare suppliers */}
+            <section className="space-y-3">
+              <Step n={3} title="Compare suppliers"
+                hint={sel.length ? 'Ranked on the rate for one unit, so 3 nos from one supplier and 1 nos from another are compared per piece.' : undefined}
+                right={sel.length > 0 && <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex cursor-pointer items-center gap-2 text-sm text-soft">
+                    <input type="checkbox" className="h-4 w-4 accent-[#E00710]" checked={latestOnly} onChange={e => setLatestOnly(e.target.checked)} />
+                    Latest quote per supplier only
+                  </label>
+                  <button className="btn-ghost" onClick={exportCsv}><Download size={15} /> CSV</button>
+                </div>} />
+              {!sel.length ? <Empty>Tick a product above to compare its suppliers.</Empty>
+                : groups.map((g, gi) => <ItemTable key={gi} g={g} multi={multi} picked={picked} toggle={toggle} />)}
+              {groups.length > 1 && <p className="flex items-start gap-2 text-xs text-mute"><Info size={14} className="mt-px shrink-0" /> Quotes in different units are kept in separate tables, because their rates cannot be compared.</p>}
+            </section>
+
+            {/* 4 · full quotations */}
+            {sel.length > 0 && (
+              <section className="sticky bottom-20 z-20 rounded-xl border border-line bg-surface/95 px-3 py-2 shadow-card backdrop-blur sm:px-4 sm:py-3 md:bottom-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="hidden h-7 w-7 shrink-0 place-items-center rounded-full bg-brand font-display text-xs font-bold text-white sm:grid">4</span>
+                    <div className="min-w-0 text-sm">
+                      <div className="hidden font-semibold text-ink sm:block">Compare full quotations</div>
+                      <div className="text-soft">{picked.length === 0 ? <>Tick 2 to {MAX} in the <b className="text-ink">Pick</b> column<span className="hidden sm:inline"> to see their whole quotations side by side</span>.</>
+                        : picked.length === 1 ? <><b className="text-ink">1</b> picked — tick one more.</>
+                          : <><b className="text-ink">{picked.length}</b> picked{picked.length >= MAX ? ' (maximum)' : ''}.</>}</div>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    {picked.length > 0 && <button className="btn-ghost hidden sm:inline-flex" onClick={() => setPicked([])}>Clear</button>}
+                    <button className="btn-primary" disabled={picked.length < 2} onClick={() => onCompare(picked)}><Files size={15} /> Compare{picked.length >= 2 ? ` ${picked.length}` : ''}<span className="hidden sm:inline">{' quotations'}</span></button>
+                  </div>
+                </div>
+              </section>
+            )}
+          </>
         ))}
       </Async>}
-    </>
+    </div>
   )
 }
 
-function ItemTable({ g, picked, toggle }: { g: ItemGroup; picked: number[]; toggle: (id: number) => void }) {
+function ItemTable({ g, multi, picked, toggle }: { g: ItemGroup; multi: boolean; picked: number[]; toggle: (id: number) => void }) {
   const per = g.unit ? ` / ${g.unit}` : ''
   const lo = g.entries[g.best[0]], hi = g.entries[g.worst[0]]
   return (
@@ -164,7 +241,7 @@ function ItemTable({ g, picked, toggle }: { g: ItemGroup; picked: number[]; togg
         <div className="overflow-x-auto">
           <table className="w-full min-w-[860px]">
             <thead className="border-b border-line"><tr>
-              <th className="th w-10" />
+              <th className="th w-14 text-brand-deep" title="Tick 2 to 4 to compare their full quotations">Pick</th>
               <th className="th w-10">#</th>
               <th className="th">Supplier</th>
               <th className="th">Rate{per}</th>
@@ -184,7 +261,8 @@ function ItemTable({ g, picked, toggle }: { g: ItemGroup; picked: number[]; togg
                     <td className="td font-semibold text-mute">{i + 1}</td>
                     <td className="td">
                       <div className="font-medium text-ink">{p.supplier ?? 'Unknown supplier'}</div>
-                      <div className="text-xs text-mute">{fmtDate(p.date)}{p.item !== g.label ? ` · ${p.item}` : ''}{p.capacity && !g.spec.includes(p.capacity) ? ` · ${p.capacity}` : ''}</div>
+                      {multi && <div className="mt-0.5 text-xs font-medium text-soft">{p.item}{p.capacity ? ` · ${p.capacity}` : ''}</div>}
+                      <div className="text-xs text-mute">{fmtDate(p.date)}{!multi && p.item !== g.label ? ` · ${p.item}` : ''}{!multi && p.capacity && !g.spec.includes(p.capacity) ? ` · ${p.capacity}` : ''}</div>
                       {best && <div className="mt-1"><Badge tone="ok">Lowest</Badge></div>}
                       {worst && <div className="mt-1"><Badge tone="bad">Highest</Badge></div>}
                     </td>

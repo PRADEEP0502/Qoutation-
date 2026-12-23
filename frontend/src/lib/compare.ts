@@ -157,6 +157,100 @@ export interface ItemGroup {
 
 const dateKey = (p: RatePoint) => p.date ?? ''
 
+/* ---------- product picker: the distinct products a search found ---------- */
+
+export interface Product {
+  key: string
+  label: string; spec: string
+  points: RatePoint[]
+  suppliers: number                // distinct suppliers with this product
+  units: string[]                  // units it is quoted in
+  lowest: number | null            // lowest rate per unit before GST (only when quoted in a single unit)
+  latest: string | null            // date of the newest quote
+}
+
+/**
+ * Strict identity for the picker: the same words (in any order, ignoring filler such as "machine" or "nos") and the
+ * same numbers. "2 CPVC PIPE SDR 11 AVON 5MTR" and "2\" CPVC PIPE 5MTR SDR11 ASH" are therefore different products,
+ * and the user ticks both to compare them together.
+ */
+export function productKey(p: Pick<RatePoint, 'item' | 'capacity' | 'modelNumber'>): string {
+  const ts = [...tokens(p.item), ...tokens(p.capacity), ...tokens(p.modelNumber)]
+  return [...new Set(ts.filter(t => !/^\d/.test(t)))].sort().join(' ') + '#' + numbers(ts)
+}
+
+export function findProducts(points: RatePoint[]): Product[] {
+  const by = new Map<string, RatePoint[]>()
+  for (const p of points) {
+    const k = productKey(p)
+    by.set(k, [...(by.get(k) ?? []), p])
+  }
+  return [...by.entries()].map(([key, pts]) => {
+    // name it after the newest quote's spelling
+    const lead = [...pts].sort((a, b) => dateKey(b).localeCompare(dateKey(a)))[0]
+    const units = [...new Map(pts.filter(p => unitKey(p.unit)).map(p => [unitKey(p.unit)!, p.unit!])).values()]
+    const rates = pts.map(p => p.rate).filter((v): v is number => v != null)
+    return {
+      key, points: pts,
+      label: lead.item, spec: [lead.capacity, lead.modelNumber].filter(Boolean).join(' · '),
+      suppliers: new Set(pts.map(p => (p.supplier ? p.supplier.trim().toLowerCase() : `#${p.quotationId}`))).size,
+      units,
+      lowest: rates.length && units.length <= 1 ? Math.min(...rates) : null,
+      latest: dateKey(lead) || null,
+    }
+  }).sort((a, b) => b.suppliers - a.suppliers || b.points.length - a.points.length || a.label.localeCompare(b.label))
+}
+
+/**
+ * Ranks the quotes of the products the user ticked, together, per unit. The user decided they are comparable, so no
+ * fuzzy matching happens here; only different units are kept apart. In latest-only mode each supplier keeps its newest
+ * quote per product, so a supplier quoting two brands shows both.
+ */
+export function compareProducts(products: Product[], latestOnly: boolean): ItemGroup[] {
+  if (!products.length) return []
+  const label = products.length === 1 ? products[0].label : products.map(p => p.label).join('  vs  ')
+  const spec = products.length === 1 ? products[0].spec : ''
+  const all = products.flatMap(p => p.points)
+  return splitByUnit(all).map(part => rank(part, latestOnly, p => productKey(p), label, spec))
+}
+
+function splitByUnit(pts: RatePoint[]): RatePoint[][] {
+  // lines without a unit join only when there is a single unit
+  const units = [...new Set(pts.map(p => unitKey(p.unit)).filter((u): u is string => !!u))]
+  const parts = units.length <= 1 ? [pts] : [...units.map(u => pts.filter(p => unitKey(p.unit) === u)), pts.filter(p => !unitKey(p.unit))]
+  return parts.filter(p => p.length)
+}
+
+function rank(part: RatePoint[], latestOnly: boolean, extraKey: (p: RatePoint) => string, label?: string, spec?: string): ItemGroup {
+  const priced = part.filter(p => p.rate != null)
+  let kept = priced
+  if (latestOnly) {
+    const by = new Map<string, RatePoint>()
+    for (const p of priced) {
+      const k = (p.supplier ? p.supplier.trim().toLowerCase() : `#${p.quotationId}`) + '|' + extraKey(p)
+      const cur = by.get(k)
+      if (!cur || dateKey(p) > dateKey(cur) || (dateKey(p) === dateKey(cur) && p.quotationId > cur.quotationId)) by.set(k, p)
+    }
+    kept = [...by.values()]
+  }
+  const useGst = kept.length > 0 && kept.every(p => p.gstPercent != null)
+  const entries = kept.map(p => {
+    const rate = p.rate!, rateGst = p.gstPercent != null ? rate * (1 + p.gstPercent / 100) : null
+    return { point: p, rate, rateGst, value: useGst ? rateGst! : rate, diff: 0, diffPct: 0 }
+  }).sort((a, b) => a.value - b.value || dateKey(b.point).localeCompare(dateKey(a.point)))
+  const lo = entries[0]?.value ?? 0
+  entries.forEach(e => { e.diff = e.value - lo; e.diffPct = lo ? (e.diff / lo) * 100 : 0 })
+  const { best, worst } = extremes(entries.map(e => e.value))
+  const lead = entries[0]?.point ?? part[0]
+  return {
+    label: label ?? lead.item, spec: spec ?? [lead.capacity, lead.modelNumber].filter(Boolean).join(' · '),
+    unit: entries.find(e => e.point.unit)?.point.unit ?? part.find(p => p.unit)?.unit ?? null,
+    entries, useGst, best, worst,
+    qtyDiffers: new Set(entries.map(e => e.point.quantity).filter(v => v != null)).size > 1,
+    older: priced.length - kept.length, unpriced: part.length - priced.length,
+  }
+}
+
 /**
  * Groups the matching lines into products (same name and the same capacity numbers) and units, then ranks each group
  * on the rate per unit. Quantities and amounts are shown but never ranked: 3 nos at one rate and 1 nos at another are
@@ -175,41 +269,6 @@ export function compareItems(points: RatePoint[], latestOnly: boolean): ItemGrou
     groups[gi].pts.push(p)
   }
 
-  const out: ItemGroup[] = []
-  for (const g of groups) {
-    // split by unit; lines without a unit join the group only when there is a single unit
-    const units = [...new Set(g.pts.map(p => unitKey(p.unit)).filter((u): u is string => !!u))]
-    const parts = units.length <= 1 ? [g.pts] : [...units.map(u => g.pts.filter(p => unitKey(p.unit) === u)), g.pts.filter(p => !unitKey(p.unit))]
-    for (const part of parts) {
-      if (!part.length) continue
-      const priced = part.filter(p => p.rate != null)
-      let kept = priced
-      if (latestOnly) {
-        const by = new Map<string, RatePoint>()
-        for (const p of priced) {
-          const k = p.supplier ? p.supplier.trim().toLowerCase() : `#${p.quotationId}`
-          const cur = by.get(k)
-          if (!cur || dateKey(p) > dateKey(cur) || (dateKey(p) === dateKey(cur) && p.quotationId > cur.quotationId)) by.set(k, p)
-        }
-        kept = [...by.values()]
-      }
-      const useGst = kept.length > 0 && kept.every(p => p.gstPercent != null)
-      const entries = kept.map(p => {
-        const rate = p.rate!, rateGst = p.gstPercent != null ? rate * (1 + p.gstPercent / 100) : null
-        return { point: p, rate, rateGst, value: useGst ? rateGst! : rate, diff: 0, diffPct: 0 }
-      }).sort((a, b) => a.value - b.value || dateKey(b.point).localeCompare(dateKey(a.point)))
-      const lo = entries[0]?.value ?? 0
-      entries.forEach(e => { e.diff = e.value - lo; e.diffPct = lo ? (e.diff / lo) * 100 : 0 })
-      const { best, worst } = extremes(entries.map(e => e.value))
-      const lead = (entries[0]?.point ?? part[0])
-      out.push({
-        label: lead.item, spec: [lead.capacity, lead.modelNumber].filter(Boolean).join(' · '),
-        unit: entries.find(e => e.point.unit)?.point.unit ?? part.find(p => p.unit)?.unit ?? null,
-        entries, useGst, best, worst,
-        qtyDiffers: new Set(entries.map(e => e.point.quantity).filter(v => v != null)).size > 1,
-        older: priced.length - kept.length, unpriced: part.length - priced.length,
-      })
-    }
-  }
-  return out.sort((a, b) => b.entries.length - a.entries.length)
+  return groups.flatMap(g => splitByUnit(g.pts).map(part => rank(part, latestOnly, () => '')))
+    .sort((a, b) => b.entries.length - a.entries.length)
 }
