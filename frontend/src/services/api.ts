@@ -135,12 +135,16 @@ export interface DocView { id: number; bookId: number; filename: string; kind: s
 export interface SupplierSummary { id: number; name: string; address: string | null; phone: string | null; email: string | null; gstin: string | null
   bills: number; verified: number; pending: number; total: number | null; firstDate: string | null; lastDate: string | null }
 export interface Me { username: string; fullName: string; roles: string[] }
+export interface ChatMessage { role: 'user' | 'assistant'; text: string }
+export interface ChatSource { id: number; supplier: string | null; date: string | null; docType: DocType; status: Status; book: string; page: number }
+export interface ChatReply { answer: string; sources: ChatSource[] }
 
 // ---------- endpoints ----------
 export const api = {
   login: (username: string, password: string) =>
     json<{ token: string; username: string; roles: string[] }>('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
   me: () => json<Me>('/api/auth/me'),
+  chat: (messages: ChatMessage[]) => json<ChatReply>('/api/chat', { method: 'POST', body: JSON.stringify({ messages }) }),
   changePassword: (currentPassword: string, newPassword: string) =>
     json<{ status: string }>('/api/auth/password', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) }),
 

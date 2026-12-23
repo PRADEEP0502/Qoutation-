@@ -7,6 +7,7 @@ import {
 import { cn } from '@/lib/format'
 import { useAuth } from '@/auth'
 import { ThemeToggle } from '@/theme'
+import ChatAssistant from '@/components/ChatAssistant'
 
 const nav = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -124,6 +125,7 @@ export default function Layout(): ReactNode {
               placeholder="Search quotations…" />
           </form>
           <div className="ml-auto flex items-center gap-2">
+            <ChatAssistant />
             <ThemeToggle />
             <div className="grid h-9 w-9 place-items-center rounded-full border border-line bg-sunken text-sm font-semibold text-ink-deep">{(me?.fullName || me?.username || '?').slice(0, 2).toUpperCase()}</div>
           </div>

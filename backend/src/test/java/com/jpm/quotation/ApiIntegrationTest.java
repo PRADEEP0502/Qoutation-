@@ -431,4 +431,46 @@ class ApiIntegrationTest {
         }
         Assertions.fail("photo group was not joined");
     }
+
+    @Test @Order(15)
+    void chatAssistantRunsLookupsAndOnlyCitesRecordsItFound() throws Exception {
+        var J = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance;
+        long kovai = jdbc.queryForObject("select id from quotations where quotation_no='KMW/25/7' and status='VERIFIED' and active order by id limit 1", Long.class);
+        var calls = J.arrayNode();
+        calls.addObject().putObject("functionCall").put("name", "find_item_rates").putObject("args").put("item", "hydraulic press");
+        calls.addObject().putObject("functionCall").put("name", "find_quotations").putObject("args").put("supplier", "abc engineering");
+        calls.addObject().putObject("functionCall").put("name", "supplier_overview").putObject("args").put("name", "kovai");
+        calls.addObject().putObject("functionCall").put("name", "find_quotations").putObject("args").put("date_from", "not-a-date");
+        fakeAi.chatScript.clear(); fakeAi.chatSeen.clear();
+        fakeAi.chatScript.add(calls);
+        var answer = J.arrayNode();
+        answer.addObject().put("text", "Lowest is **Kovai Machine Works** at ₹2,40,000 [#" + kovai + "], not [#999999].");
+        fakeAi.chatScript.add(answer);
+
+        String body = "{\"messages\":[{\"role\":\"user\",\"text\":\"5 ton press lowest rate yaar?\"}]}";
+        mvc.perform(post("/api/chat").contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isUnauthorized());
+        var r = json(mvc.perform(auth(post("/api/chat"), adminToken).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andReturn());
+
+        // the second model turn received the tool results from the database
+        var results = fakeAi.chatSeen.get(1).get(2).get("parts");
+        var rates = results.get(0).get("functionResponse").get("response");
+        assertThat(rates.get("lines").toString()).contains("Kovai Machine Works").contains("240000");
+        assertThat(rates.get("lines").get(0).get("rate_per_unit_with_gst").decimalValue()).isEqualByComparingTo("283200");
+        var abc = results.get(1).get("functionResponse").get("response");
+        assertThat(abc.get("count").asLong()).isGreaterThanOrEqualTo(1);
+        assertThat(abc.get("records").toString()).contains("ABC Engineering").doesNotContain("Kovai");
+        assertThat(results.get(2).get("functionResponse").get("response").get("suppliers").get(0).get("name").asText()).isEqualTo("Kovai Machine Works");
+        assertThat(results.get(3).get("functionResponse").get("response").has("error")).isTrue();
+
+        // a made-up reference is removed; the real one is listed as a source
+        assertThat(r.get("answer").asText()).contains("[#" + kovai + "]").doesNotContain("999999");
+        assertThat(r.get("sources")).hasSize(1);
+        assertThat(r.get("sources").get(0).get("supplier").asText()).isEqualTo("Kovai Machine Works");
+
+        mvc.perform(auth(post("/api/chat"), adminToken).contentType(MediaType.APPLICATION_JSON).content("{\"messages\":[]}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(auth(post("/api/chat"), adminToken).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadGateway()); // the model is unavailable (no scripted reply left)
+    }
 }

@@ -26,6 +26,19 @@ public class FakeAiGateway implements AiGateway {
 
     @Override public InspectResult inspect(byte[] file, String filename, String contentType) { return new InspectResult("PDF", 3); }
 
+    /** Scripted chat replies (each a "parts" array) and the conversations the assistant sent, for the chat test. */
+    public final java.util.Deque<com.fasterxml.jackson.databind.JsonNode> chatScript = new java.util.ArrayDeque<>();
+    public final List<com.fasterxml.jackson.databind.JsonNode> chatSeen = new java.util.ArrayList<>();
+
+    @Override
+    public com.fasterxml.jackson.databind.JsonNode chatTurn(com.fasterxml.jackson.databind.JsonNode contents, String today) {
+        chatSeen.add(contents.deepCopy());
+        if (chatScript.isEmpty()) throw new IllegalStateException("no scripted chat reply");
+        var out = J.objectNode();
+        out.set("parts", chatScript.pop());
+        return out;
+    }
+
     @Override
     public PageAnalysis analyzePage(byte[] file, String filename, String contentType, int pageNumber) {
         if (failPages.contains(pageNumber)) throw new IllegalStateException("simulated AI failure on page " + pageNumber);

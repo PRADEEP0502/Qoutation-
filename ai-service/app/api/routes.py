@@ -1,5 +1,10 @@
+from typing import Any
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
+
+from app.services.chat import chat_turn
 
 from app.core.config import Settings, get_settings
 from app.core.security import require_internal_token
@@ -24,6 +29,21 @@ async def _read(file: UploadFile, settings: Settings) -> bytes:
     if len(data) > settings.max_upload_bytes:
         raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "file too large")
     return data
+
+
+class ChatTurnRequest(BaseModel):
+    contents: list[dict[str, Any]] = Field(min_length=1, max_length=60)
+    today: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
+@router.post("/v1/chat/turn", dependencies=[Depends(require_internal_token)])
+async def chat(req: ChatTurnRequest, settings: Settings = Depends(get_settings)) -> dict:
+    if not settings.gemini_api_key:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The chat assistant needs GEMINI_API_KEY on the AI service")
+    try:
+        return await run_in_threadpool(chat_turn, settings, req.contents, req.today)
+    except ExtractionError as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e))
 
 
 @router.get("/health")

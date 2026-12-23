@@ -45,6 +45,15 @@ public class AiServiceClient implements AiGateway {
                 .body(form(file, filename, contentType, pageNumber)).retrieve().toEntity(byte[].class), "analyze page " + pageNumber, PageAnalysis.class));
     }
 
+    @Override
+    public com.fasterxml.jackson.databind.JsonNode chatTurn(com.fasterxml.jackson.databind.JsonNode contents, String today) {
+        var body = JSON.createObjectNode();
+        body.set("contents", contents);
+        body.put("today", today);
+        return withRetry("chat", () -> read(http.post().uri("/v1/chat/turn").contentType(MediaType.APPLICATION_JSON)
+                .body(body.toString()).retrieve().toEntity(byte[].class), "chat", com.fasterxml.jackson.databind.JsonNode.class));
+    }
+
     private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
 
     /**
