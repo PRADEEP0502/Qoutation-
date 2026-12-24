@@ -6,10 +6,108 @@ rates, suppliers or totals.
 """
 from __future__ import annotations
 
+import logging
+import threading
+import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from typing import Any
 
+import httpx
+
 from app.core.config import Settings
-from app.services.gemini import GeminiExtractor
+from app.services.claude import ExtractionError
+from app.services.gemini import ENDPOINT, FALL_OVER
+
+log = logging.getLogger(__name__)
+
+# Google's response time for the same request swings from 2 s to over a minute when a model is busy. A chat reply
+# should not wait for that, so a turn is raced: the main model is asked first and, if it has not answered after
+# HEDGE_AFTER_S, the next model is asked too; the first good answer wins. An overloaded (503), out-of-quota (429) or
+# failed call moves on to the next model at once instead of sleeping.
+HEDGE_AFTER_S = 4.0
+CALL_TIMEOUT_S = 30.0
+TURN_DEADLINE_S = 50.0
+_http: httpx.Client | None = None
+_http_lock = threading.Lock()
+
+
+def _shared_client() -> httpx.Client:
+    """One pooled client, so each turn reuses an open TLS connection to Google instead of opening a new one."""
+    global _http
+    with _http_lock:
+        if _http is None:
+            _http = httpx.Client(timeout=httpx.Timeout(CALL_TIMEOUT_S, connect=10.0))
+        return _http
+
+
+def chat_models(settings: Settings) -> list[str]:
+    chain = [settings.gemini_model] + [m.strip() for m in settings.chat_fallback_models.split(",")]
+    return list(dict.fromkeys(m for m in chain if m))
+
+
+def _race(settings: Settings, body: dict, client: Any | None) -> tuple[dict, str]:
+    if not settings.gemini_api_key:
+        raise ExtractionError("GEMINI_API_KEY is not configured on the AI service")
+    http = client or _shared_client()
+    models = chat_models(settings)
+    queue = list(models) + [models[0]]  # after every model failed once, the main model gets one more try
+
+    def ask(model: str) -> tuple[int, Any]:
+        try:
+            r = http.post(ENDPOINT.format(model=model), json=body, headers={"x-goog-api-key": settings.gemini_api_key})
+        except httpx.HTTPError as e:  # never put the request (it carries the key header) in a message
+            return 0, type(e).__name__
+        if r.status_code == 200:
+            return 200, r.json()
+        try:
+            return r.status_code, r.json().get("error", {}).get("message", "")[:200]
+        except Exception:  # noqa: BLE001
+            return r.status_code, ""
+
+    pool = ThreadPoolExecutor(max_workers=len(queue), thread_name_prefix="chat")
+    running: dict[Any, str] = {}
+    failures: list[str] = []
+    end = time.monotonic() + TURN_DEADLINE_S
+    started = 0
+
+    def start_next() -> bool:
+        nonlocal started
+        if started >= len(queue):
+            return False
+        running[pool.submit(ask, queue[started])] = queue[started]
+        started += 1
+        return True
+
+    try:
+        start_next()
+        while running:
+            left = end - time.monotonic()
+            if left <= 0:
+                break
+            hedge = started < len(models)  # the extra try of the main model is for failures, not for slowness
+            done, _ = wait(running, timeout=min(HEDGE_AFTER_S, left) if hedge else left, return_when=FIRST_COMPLETED)
+            if not done:
+                if hedge:
+                    log.info("Chat: %s is slow, asking %s as well", running[next(iter(running))], queue[started])
+                    start_next()
+                continue
+            for f in done:
+                model = running.pop(f)
+                status, data = f.result()
+                if status == 200:
+                    if failures or model != models[0]:
+                        log.info("Chat answered by %s (%s)", model, "; ".join(failures) or "main model was slow")
+                    return data, model
+                if status and status not in FALL_OVER:
+                    raise ExtractionError(f"Gemini returned HTTP {status}: {data}")
+                failures.append(f"{model} {'HTTP ' + str(status) if status else data}")
+                log.warning("Chat: %s failed (%s), trying the next model", model, failures[-1])
+                if not running:
+                    start_next()
+        raise ExtractionError("The AI model is busy right now (" + (", ".join(failures) or "no answer in time")
+                              + "). Please try again in a minute.")
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)  # a slower duplicate may still finish; its answer is dropped
 
 SYSTEM_PROMPT = """You are the assistant inside "Quotation Library", the quotation and bill archive of Junior Processing Mill.
 Staff ask you about supplier quotations, bills, item rates and how to use the app.
@@ -91,7 +189,6 @@ TOOLS = [{
 def chat_turn(settings: Settings, contents: list[dict[str, Any]], today: str, client: Any | None = None) -> dict[str, Any]:
     """Runs one model turn. Returns the model's parts (text and/or functionCall) unchanged, so the caller can send them
     back on the next turn together with the tool results (Gemini needs its own parts back, signatures included)."""
-    gem = GeminiExtractor(settings, client)
     body = {
         "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT.format(today=today)}]},
         "contents": contents,
@@ -99,10 +196,10 @@ def chat_turn(settings: Settings, contents: list[dict[str, Any]], today: str, cl
         "toolConfig": {"functionCallingConfig": {"mode": "AUTO"}},
         "generationConfig": {"temperature": 0.2, "maxOutputTokens": 2048},
     }
-    data = gem._post(body)
+    data, model = _race(settings, body, client)
     cands = data.get("candidates") or []
     parts = (cands[0].get("content") or {}).get("parts") if cands else None
     if not parts:
         reason = cands[0].get("finishReason") if cands else (data.get("promptFeedback") or {}).get("blockReason")
         parts = [{"text": "Sorry, I could not answer that. Please ask it another way." + (f" ({reason})" if reason else "")}]
-    return {"parts": parts, "model": gem.model}
+    return {"parts": parts, "model": model}

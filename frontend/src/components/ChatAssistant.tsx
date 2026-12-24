@@ -38,6 +38,8 @@ function Panel({ onClose }: { onClose: () => void }) {
   const [turns, setTurns] = useState<Turn[]>(() => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? '[]') } catch { return [] } })
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const [slow, setSlow] = useState(false)
+  useEffect(() => { setSlow(false); if (!busy) return; const t = setTimeout(() => setSlow(true), 8000); return () => clearTimeout(t) }, [busy])
   const end = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { sessionStorage.setItem(KEY, JSON.stringify(turns.slice(-30))) }, [turns])
@@ -121,6 +123,7 @@ function Panel({ onClose }: { onClose: () => void }) {
               <div className="flex items-center gap-3" aria-label="Thinking">
                 <span className="grid h-7 w-7 place-items-center rounded-full bg-brand/10 text-brand"><Sparkles size={14} className="animate-pulse" /></span>
                 <span className="flex gap-1">{[0, 1, 2].map(d => <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-mute" style={{ animationDelay: `${d * 150}ms` }} />)}</span>
+                {slow && <span className="text-xs text-mute">The AI service is busy right now, still trying…</span>}
               </div>
             )}
             <div ref={end} />

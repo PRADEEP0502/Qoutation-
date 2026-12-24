@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.8-flash"  # change via GEMINI_MODEL if Google renames/retires it
     # Tried in order when the main model is overloaded (503), out of free quota (429) or retired (404). Comma-separated.
     gemini_fallback_models: str = "gemini-3.6-flash,gemini-3.5-flash,gemini-flash-lite-latest"
+    # Chat assistant: raced against the main model when it is slow or busy (see app/services/chat.py). Only models the
+    # key has free quota for belong here; the Flash models answer 429 on the free tier and would only waste time.
+    chat_fallback_models: str = "gemini-flash-lite-latest"
     # Claude API
     anthropic_api_key: str = ""
     claude_model: str = "claude-sonnet-5-5"
