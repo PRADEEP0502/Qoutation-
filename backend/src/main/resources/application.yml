@@ -9,6 +9,10 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+    properties:
+      # The database is far away (each round trip ~0.3 s), so lazy links of a list (supplier, page, items, ...) are
+      # loaded with one IN (...) query per kind instead of one query per row.
+      hibernate.default_batch_fetch_size: 100
   flyway:
     enabled: true
   servlet:

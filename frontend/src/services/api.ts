@@ -104,7 +104,8 @@ const qs = (o: Record<string, string | number | boolean | null | undefined>) => 
 // ---------- types (mirror the backend DTOs) ----------
 export type Status = 'DRAFT' | 'NEEDS_REVIEW' | 'VERIFIED' | 'REJECTED'
 export interface Category { id: number; name: string; description?: string; status?: string; bookCount?: number; quotationCount?: number }
-export interface Book { id: number; categoryId: number; categoryName: string; bookNumber: string; name: string; description?: string; totalPages?: number; status: string; remarks?: string; createdAt: string }
+export interface Book { id: number; categoryId: number; categoryName: string; bookNumber: string; name: string; description?: string; totalPages?: number; status: string; remarks?: string; createdAt: string
+  quotationCount: number; otherCount: number }
 export interface Item { id?: number | null; lineNo?: number | null; itemName: string | null; modelNumber: string | null; brand: string | null; capacity: string | null
   specifications: string | null; description: string | null; quantity: number | null; unit: string | null; unitRate: number | null; amount: number | null }
 /** A page of another upload that was merged into a quotation (values are text). */

@@ -84,6 +84,22 @@ public class CatalogService {
     }
 
     // ---------- books ----------
+    /**
+     * Per book: {quotations, bills and other documents}. Only records that count everywhere else are counted:
+     * deleted and rejected ones are left out.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, long[]> bookCounts(java.util.Collection<Long> ids) {
+        Map<Long, long[]> out = new java.util.HashMap<>();
+        if (ids.isEmpty()) return out;
+        var params = new org.springframework.jdbc.core.namedparam.MapSqlParameterSource("ids", ids);
+        new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc).query(
+                "select book_id, count(*) filter (where doc_type = 'QUOTATION'), count(*) filter (where doc_type <> 'QUOTATION') "
+                        + "from quotations where book_id in (:ids) and active and status <> 'REJECTED' group by book_id",
+                params, rs -> { out.put(rs.getLong(1), new long[]{rs.getLong(2), rs.getLong(3)}); });
+        return out;
+    }
+
     @Transactional(readOnly = true)
     public Page<QuotationBook> listBooks(Long categoryId, String q, Pageable p) {
         return books.search(categoryId, q == null || q.isBlank() ? null : q.trim(), p);

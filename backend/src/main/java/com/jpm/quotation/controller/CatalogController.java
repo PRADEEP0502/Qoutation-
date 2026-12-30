@@ -14,6 +14,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api")
@@ -22,15 +23,20 @@ public class CatalogController {
     public record BookRequest(@NotNull Long categoryId, @NotBlank @Size(max = 40) String bookNumber, @NotBlank @Size(max = 200) String name,
                               @Size(max = 500) String description, Integer totalPages, @Size(max = 500) String remarks, String status) {}
     public record BookView(Long id, Long categoryId, String categoryName, String bookNumber, String name, String description,
-                           Integer totalPages, String status, String remarks, java.time.Instant createdAt) {}
+                           Integer totalPages, String status, String remarks, java.time.Instant createdAt,
+                           long quotationCount, long otherCount) {}
 
     private final CatalogService svc;
 
     public CatalogController(CatalogService svc) { this.svc = svc; }
 
-    static BookView view(QuotationBook b) {
+    static BookView view(QuotationBook b, long[] n) {
         return new BookView(b.getId(), b.getCategory().getId(), b.getCategory().getName(), b.getBookNumber(), b.getName(),
-                b.getDescription(), b.getTotalPages(), b.getStatus(), b.getRemarks(), b.getCreatedAt());
+                b.getDescription(), b.getTotalPages(), b.getStatus(), b.getRemarks(), b.getCreatedAt(), n[0], n[1]);
+    }
+
+    private BookView view(QuotationBook b) {
+        return view(b, svc.bookCounts(List.of(b.getId())).getOrDefault(b.getId(), new long[]{0, 0}));
     }
 
     @GetMapping("/categories")
@@ -53,7 +59,9 @@ public class CatalogController {
 
     @GetMapping("/books")
     public Page<BookView> books(@RequestParam(required = false) Long categoryId, @RequestParam(required = false) String q, Pageable p) {
-        return svc.listBooks(categoryId, q, p).map(CatalogController::view);
+        Page<QuotationBook> page = svc.listBooks(categoryId, q, p);
+        Map<Long, long[]> counts = svc.bookCounts(page.getContent().stream().map(QuotationBook::getId).toList());
+        return page.map(b -> view(b, counts.getOrDefault(b.getId(), new long[]{0, 0})));
     }
 
     @GetMapping("/books/{id}")

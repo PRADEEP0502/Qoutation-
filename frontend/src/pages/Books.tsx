@@ -4,7 +4,18 @@ import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { api, useLoad, type Book } from '@/services/api'
 import { useAuth } from '@/auth'
 import { Async, Empty, Field, Modal, PageHeader } from '@/components/ui'
-import { fmtDate } from '@/lib/format'
+import { cn, fmtDate } from '@/lib/format'
+
+/** How many quotations (and bills or other documents) are in a book; deleted and rejected ones are not counted. */
+function Count({ b, className }: { b: Book; className?: string }) {
+  return (
+    <Link to={`/search?book=${b.id}`} className={cn('flex flex-wrap items-baseline gap-x-2 hover:underline', className)} title="Open this book's quotations">
+      <span className="text-base font-semibold tabular-nums text-ink">{b.quotationCount.toLocaleString('en-IN')}</span>
+      <span className="text-xs text-mute">{b.quotationCount === 1 ? 'quotation' : 'quotations'}</span>
+      {b.otherCount > 0 && <span className="text-xs text-mute">+ {b.otherCount.toLocaleString('en-IN')} {b.otherCount === 1 ? 'bill / other' : 'bills / others'}</span>}
+    </Link>
+  )
+}
 
 export default function Books() {
   const { can } = useAuth()
@@ -64,6 +75,7 @@ export default function Books() {
                     <div className="font-mono text-xs font-semibold text-brand-deep">{b.bookNumber}</div>
                     <div className="mt-0.5 font-medium text-ink">{b.name}</div>
                     <div className="mt-1 text-xs text-mute">{b.categoryName} · {b.totalPages ?? '—'} pages · {fmtDate(b.createdAt)}</div>
+                    <Count b={b} className="mt-2" />
                   </div>
                   {can('ADMIN', 'MANAGER') && (
                     <div className="flex shrink-0 gap-1">
@@ -83,7 +95,7 @@ export default function Books() {
             <table className="w-full min-w-[640px]">
               <thead className="border-b border-line"><tr>
                 <th className="th">Number</th><th className="th">Book name</th><th className="th">Category</th>
-                <th className="th">Pages</th><th className="th">Created</th><th className="th" />
+                <th className="th text-right">Quotations</th><th className="th">Pages</th><th className="th">Created</th><th className="th" />
               </tr></thead>
               <tbody className="divide-y divide-line">
                 {books.data.map(b => (
@@ -91,6 +103,7 @@ export default function Books() {
                     <td className="td font-mono text-brand-deep">{b.bookNumber}</td>
                     <td className="td text-ink">{b.name}</td>
                     <td className="td text-soft">{b.categoryName}</td>
+                    <td className="td text-right"><Count b={b} className="justify-end" /></td>
                     <td className="td">{b.totalPages ?? '—'}</td>
                     <td className="td text-mute">{fmtDate(b.createdAt)}</td>
                     <td className="td whitespace-nowrap text-right">

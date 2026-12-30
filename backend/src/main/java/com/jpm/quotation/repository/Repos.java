@@ -14,6 +14,7 @@ public final class Repos {
     private Repos() {}
 
     public interface UserRepository extends JpaRepository<AppUser, Long> {
+        @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "roles")
         Optional<AppUser> findByUsernameIgnoreCase(String username);
     }
 
@@ -39,6 +40,7 @@ public final class Repos {
         @Query("select b from QuotationBook b where (:cat is null or b.category.id = :cat) "
                 + "and (:q is null or lower(b.name) like lower(concat('%', cast(:q as string), '%')) "
                 + "or lower(b.bookNumber) like lower(concat('%', cast(:q as string), '%')))")
+        @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "category")
         Page<QuotationBook> search(@Param("cat") Long cat, @Param("q") String q, Pageable p);
     }
 
@@ -67,11 +69,17 @@ public final class Repos {
         void deleteByPageIdAndStatusIn(Long pageId, List<String> statuses);
         long countByPageIdAndStatus(Long pageId, String status);
         List<Quotation> findByPageIdAndActiveTrueAndStatusNotOrderById(Long pageId, String status);
+        // The database is far away: load a quotation with its page, upload, supplier, book and category in one query.
+        @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"page", "page.document", "supplier", "book", "category"})
         List<Quotation> findByIdIn(java.util.Collection<Long> ids);
+
+        @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"page", "page.document", "supplier", "book", "category"})
+        Optional<Quotation> findWithLinksById(Long id);
 
         @Query("select q from Quotation q where q.active = true and (:status is null or q.status = :status) "
                 + "and (:book is null or q.book.id = :book) and (:cat is null or q.category.id = :cat) "
                 + "and (:supplier is null or q.supplier.id = :supplier)")
+        @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"page", "page.document", "supplier", "book", "category"})
         Page<Quotation> list(@Param("status") String status, @Param("book") Long book, @Param("cat") Long cat,
                              @Param("supplier") Long supplier, Pageable p);
 

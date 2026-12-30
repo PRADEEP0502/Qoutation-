@@ -479,6 +479,16 @@ class ApiIntegrationTest {
         long id = jdbc.queryForObject("select id from quotations where quotation_no='KMW/25/7' and status='VERIFIED' and active order by id limit 1", Long.class);
         long total = json(mvc.perform(auth(get("/api/dashboard"), adminToken)).andReturn()).get("totalQuotations").asLong();
         String reason = "{\"note\":\"Uploaded twice by mistake\"}";
+        long book = jdbc.queryForObject("select book_id from quotations where id=?", Long.class, id);
+        java.util.function.Supplier<Long> inBook = () -> {
+            try {
+                for (var b : json(mvc.perform(auth(get("/api/books?size=100"), adminToken)).andReturn()).get("content"))
+                    if (b.get("id").asLong() == book) return b.get("quotationCount").asLong() + b.get("otherCount").asLong();
+            } catch (Exception e) { throw new IllegalStateException(e); }
+            throw new IllegalStateException("book not listed");
+        };
+        long bookTotal = inBook.get();
+        assertThat(bookTotal).isEqualTo(jdbc.queryForObject("select count(*) from quotations where book_id=? and active and status<>'REJECTED'", Long.class, book));
 
         // a plain user may not delete
         mvc.perform(auth(delete("/api/quotations/" + id), userToken).contentType(MediaType.APPLICATION_JSON).content(reason)).andExpect(status().isForbidden());
@@ -488,6 +498,7 @@ class ApiIntegrationTest {
         mvc.perform(auth(get("/api/quotations/" + id), adminToken)).andExpect(status().isNotFound());
         mvc.perform(auth(delete("/api/quotations/" + id), adminToken)).andExpect(status().isNotFound()); // already gone
         assertThat(json(mvc.perform(auth(get("/api/dashboard"), adminToken)).andReturn()).get("totalQuotations").asLong()).isEqualTo(total - 1);
+        assertThat(inBook.get()).isEqualTo(bookTotal - 1); // the notebook's count drops too
         assertThat(json(mvc.perform(auth(get("/api/rate-history").param("item", "hydraulic press"), adminToken)).andReturn()).toString())
                 .doesNotContain("\"quotationId\":" + id + ",");
         // nothing was erased: the record, its items and its history are still there

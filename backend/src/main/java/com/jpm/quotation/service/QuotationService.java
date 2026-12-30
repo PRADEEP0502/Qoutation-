@@ -59,6 +59,9 @@ public class QuotationService {
 
     @Transactional(readOnly = true)
     public Page<QuotationDto> list(String status, Long bookId, Long categoryId, Long supplierId, Pageable p) {
+        // A fixed order (oldest first) unless the caller asks for one, so pages never shuffle between requests.
+        if (p.getSort().isUnsorted())
+            p = org.springframework.data.domain.PageRequest.of(p.getPageNumber(), p.getPageSize(), org.springframework.data.domain.Sort.by("id"));
         return repo.list(status, bookId, categoryId, supplierId, p).map(QuotationService::toDto);
     }
 
@@ -68,7 +71,7 @@ public class QuotationService {
     @Transactional(readOnly = true)
     public List<QuotationDto> getMany(java.util.Collection<Long> ids) { return repo.findByIdIn(ids).stream().map(QuotationService::toDto).toList(); }
 
-    private Quotation load(Long id) { return repo.findById(id).filter(Quotation::isActive).orElseThrow(() -> ApiException.notFound("Quotation")); }
+    private Quotation load(Long id) { return repo.findWithLinksById(id).filter(Quotation::isActive).orElseThrow(() -> ApiException.notFound("Quotation")); }
 
     @Transactional
     public QuotationDto update(Long id, UpdateRequest r, boolean asDraft) {
