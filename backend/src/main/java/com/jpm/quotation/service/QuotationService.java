@@ -147,6 +147,50 @@ public class QuotationService {
     }
 
     /**
+     * Removes a quotation from every list, search, comparison, rate chart, report and assistant answer. Nothing is erased:
+     * the record, its page image and its history stay, so it can be put back with {@link #restore}.
+     */
+    @Transactional
+    public void delete(Long id, String reason) {
+        Quotation q = load(id);
+        String before = json(toDto(q));
+        q.setActive(false);
+        q.setUpdatedBy(AuditService.currentUser());
+        repo.saveAndFlush(q);
+        String note = reason == null || reason.isBlank() ? null : reason.strip();
+        if (note != null && note.length() > 500) note = note.substring(0, 500);
+        history(q, "DELETE", before);
+        verification(q, "DELETED", note);
+        audit.log("DELETE", "quotation", id, note);
+    }
+
+    @Transactional
+    public QuotationDto restore(Long id) {
+        Quotation q = repo.findById(id).orElseThrow(() -> ApiException.notFound("Quotation"));
+        if (q.isActive()) throw ApiException.bad("This quotation is not deleted.");
+        String before = json(toDto(q));
+        q.setActive(true);
+        q.setUpdatedBy(AuditService.currentUser());
+        repo.saveAndFlush(q);
+        history(q, "RESTORE", before);
+        verification(q, "RESTORED", null);
+        audit.log("RESTORE", "quotation", id, null);
+        return toDto(q);
+    }
+
+    /** Deleted quotations, newest deletion first, with who deleted them and why. */
+    public List<Map<String, Object>> deleted() {
+        return jdbc.queryForList("select q.id, q.doc_type as \"docType\", q.status, s.name as \"supplierName\", q.quotation_no as \"quotationNo\", "
+                + "q.quotation_date as \"quotationDate\", q.grand_total as \"grandTotal\", b.book_number as \"bookNumber\", p.page_number as \"pageNumber\", "
+                + "v.performed_by as \"deletedBy\", v.performed_at as \"deletedAt\", v.note as reason "
+                + "from quotations q left join suppliers s on s.id = q.supplier_id join quotation_books b on b.id = q.book_id "
+                + "join document_pages p on p.id = q.page_id "
+                + "left join lateral (select performed_by, performed_at, note from verification_logs l where l.quotation_id = q.id "
+                + "and l.action = 'DELETED' order by l.id desc limit 1) v on true "
+                + "where not q.active order by v.performed_at desc nulls last, q.id desc limit 200");
+    }
+
+    /**
      * Joins a quotation that was saved twice (typically the pages of one quotation photographed as separate uploads).
      * The source's items are appended after the target's, empty fields of the target are filled from the source,
      * and the larger grand total is kept (a later page carries the full total, an earlier one only a page subtotal).

@@ -10,6 +10,8 @@ import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -58,6 +60,16 @@ public class QuotationController {
 
     @PostMapping("/quotations/{id}/reject")
     public QuotationDto reject(@PathVariable Long id, @RequestBody(required = false) NoteRequest n) { return quotations.reject(id, n == null ? null : n.note()); }
+
+    /** Hides a quotation everywhere; it can be restored from Settings. */
+    @DeleteMapping("/quotations/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
+    public void delete(@PathVariable Long id, @RequestBody(required = false) NoteRequest n) { quotations.delete(id, n == null ? null : n.note()); }
+
+    @GetMapping("/quotations/deleted") @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
+    public List<Map<String, Object>> deleted() { return quotations.deleted(); }
+
+    @PostMapping("/quotations/{id}/restore") @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
+    public QuotationDto restore(@PathVariable Long id) { return quotations.restore(id); }
 
     /** Appends another quotation (usually another page of the same quotation) to this one; the other is rejected with a note. */
     @PostMapping("/quotations/{id}/merge")

@@ -473,4 +473,38 @@ class ApiIntegrationTest {
         mvc.perform(auth(post("/api/chat"), adminToken).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadGateway()); // the model is unavailable (no scripted reply left)
     }
+
+    @Test @Order(16)
+    void deletedQuotationDisappearsEverywhereAndCanBeRestored() throws Exception {
+        long id = jdbc.queryForObject("select id from quotations where quotation_no='KMW/25/7' and status='VERIFIED' and active order by id limit 1", Long.class);
+        long total = json(mvc.perform(auth(get("/api/dashboard"), adminToken)).andReturn()).get("totalQuotations").asLong();
+        String reason = "{\"note\":\"Uploaded twice by mistake\"}";
+
+        // a plain user may not delete
+        mvc.perform(auth(delete("/api/quotations/" + id), userToken).contentType(MediaType.APPLICATION_JSON).content(reason)).andExpect(status().isForbidden());
+        mvc.perform(auth(get("/api/quotations/deleted"), userToken)).andExpect(status().isForbidden());
+
+        mvc.perform(auth(delete("/api/quotations/" + id), adminToken).contentType(MediaType.APPLICATION_JSON).content(reason)).andExpect(status().isNoContent());
+        mvc.perform(auth(get("/api/quotations/" + id), adminToken)).andExpect(status().isNotFound());
+        mvc.perform(auth(delete("/api/quotations/" + id), adminToken)).andExpect(status().isNotFound()); // already gone
+        assertThat(json(mvc.perform(auth(get("/api/dashboard"), adminToken)).andReturn()).get("totalQuotations").asLong()).isEqualTo(total - 1);
+        assertThat(json(mvc.perform(auth(get("/api/rate-history").param("item", "hydraulic press"), adminToken)).andReturn()).toString())
+                .doesNotContain("\"quotationId\":" + id + ",");
+        // nothing was erased: the record, its items and its history are still there
+        assertThat(jdbc.queryForObject("select count(*) from quotation_items where quotation_id=?", Long.class, id)).isPositive();
+        assertThat(jdbc.queryForObject("select count(*) from quotation_history where quotation_id=? and change_type='DELETE'", Long.class, id)).isEqualTo(1);
+
+        var deleted = json(mvc.perform(auth(get("/api/quotations/deleted"), adminToken)).andExpect(status().isOk()).andReturn());
+        var row = java.util.stream.StreamSupport.stream(deleted.spliterator(), false).filter(n -> n.get("id").asLong() == id).findFirst().orElseThrow();
+        assertThat(row.get("reason").asText()).isEqualTo("Uploaded twice by mistake");
+        assertThat(row.get("deletedBy").asText()).isEqualTo("admin");
+        assertThat(row.get("quotationNo").asText()).isEqualTo("KMW/25/7");
+
+        var back = json(mvc.perform(auth(post("/api/quotations/" + id + "/restore"), adminToken)).andExpect(status().isOk()).andReturn());
+        assertThat(back.get("status").asText()).isEqualTo("VERIFIED");
+        mvc.perform(auth(get("/api/quotations/" + id), adminToken)).andExpect(status().isOk());
+        mvc.perform(auth(post("/api/quotations/" + id + "/restore"), adminToken)).andExpect(status().isBadRequest());
+        assertThat(json(mvc.perform(auth(get("/api/dashboard"), adminToken)).andReturn()).get("totalQuotations").asLong()).isEqualTo(total);
+        mvc.perform(auth(delete("/api/quotations/999999"), adminToken)).andExpect(status().isNotFound());
+    }
 }

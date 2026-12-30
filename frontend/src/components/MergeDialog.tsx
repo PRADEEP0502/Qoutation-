@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Merge, X } from 'lucide-react'
 import { api, useLoad, type Quotation } from '@/services/api'
 import { Notice, StatusBadge } from '@/components/ui'
@@ -33,8 +34,8 @@ export default function MergeDialog({ target, onClose, onMerged }: { target: Quo
     catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false) }
   }
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 backdrop-blur-sm sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="merge-title"
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/40 p-0 backdrop-blur-sm sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="merge-title"
       onClick={e => { if (e.target === e.currentTarget && !busy) onClose() }}>
       <div className="flex max-h-[90vh] w-full max-w-2xl animate-pop flex-col rounded-t-2xl border border-line bg-surface shadow-2xl sm:rounded-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
@@ -83,6 +84,7 @@ export default function MergeDialog({ target, onClose, onMerged }: { target: Quo
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

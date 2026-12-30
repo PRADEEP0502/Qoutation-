@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
-import { Eye, EyeOff, KeyRound } from 'lucide-react'
+import { Eye, EyeOff, KeyRound, RotateCcw, Trash2 } from 'lucide-react'
 import { useAuth } from '@/auth'
 import { API_BASE, api, useLoad } from '@/services/api'
+import { fmtDate, inr } from '@/lib/format'
 import { Notice, PageHeader } from '@/components/ui'
 
 function ChangePassword({ username }: { username: string }) {
@@ -67,8 +68,51 @@ function ChangePassword({ username }: { username: string }) {
   )
 }
 
+function DeletedQuotations() {
+  const { data, loading, error, reload } = useLoad(() => api.deletedQuotations(), [])
+  const [busy, setBusy] = useState<number | null>(null)
+  const [msg, setMsg] = useState<{ tone: 'info' | 'warn'; text: string } | null>(null)
+  const restore = async (id: number) => {
+    setBusy(id); setMsg(null)
+    try { await api.restoreQuotation(id); setMsg({ tone: 'info', text: `Quotation #${id} is back in the library.` }); reload() }
+    catch (e) { setMsg({ tone: 'warn', text: e instanceof Error ? e.message : String(e) }) }
+    finally { setBusy(null) }
+  }
+  return (
+    <section className="card overflow-hidden">
+      <div className="flex items-center gap-2 border-b border-line px-5 py-4">
+        <Trash2 size={17} className="text-mute" />
+        <h2 className="flex-1 font-semibold text-ink">Deleted quotations</h2>
+        {!!data?.length && <span className="text-xs text-mute">{data.length}</span>}
+      </div>
+      {msg && <div className="px-5 pt-4"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
+      {loading ? <p className="px-5 py-4 text-sm text-mute">Loading…</p>
+        : error ? <p className="px-5 py-4 text-sm text-red-600">{error}</p>
+          : !data?.length ? <p className="px-5 py-4 text-sm text-mute">Nothing deleted. A deleted quotation shows up here and can be restored.</p>
+            : (
+              <ul className="divide-y divide-line">
+                {data.map(d => (
+                  <li key={d.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words text-sm font-medium text-ink">#{d.id} · {d.supplierName || 'Unknown supplier'}{d.quotationNo ? ` · ${d.quotationNo}` : ''}</p>
+                      <p className="text-xs text-mute">
+                        {[d.quotationDate && fmtDate(d.quotationDate), d.grandTotal != null && inr(d.grandTotal), `${d.bookNumber}, page ${d.pageNumber}`].filter(Boolean).join(' · ')}
+                      </p>
+                      <p className="text-xs text-mute">Deleted{d.deletedBy ? ` by ${d.deletedBy}` : ''}{d.deletedAt ? ` on ${fmtDate(d.deletedAt)}` : ''}{d.reason ? ` · “${d.reason}”` : ''}</p>
+                    </div>
+                    <button className="btn-ghost px-3 py-1.5 text-sm" disabled={busy !== null} onClick={() => void restore(d.id)}>
+                      <RotateCcw size={14} /> {busy === d.id ? 'Restoring…' : 'Restore'}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+    </section>
+  )
+}
+
 export default function SettingsPage() {
-  const { me } = useAuth()
+  const { me, can } = useAuth()
   const health = useLoad(async () => {
     const r = await fetch(`${API_BASE}/actuator/health`)
     return r.ok ? 'Up' : `Responded ${r.status}`
@@ -86,6 +130,7 @@ export default function SettingsPage() {
         {rows.map(([k, v]) => <div key={k} className="flex flex-wrap justify-between gap-2 px-5 py-3 text-sm"><span className="text-mute">{k}</span><span className="text-ink">{v}</span></div>)}
       </div>
       {me && <ChangePassword username={me.username} />}
+      {can('ADMIN', 'MANAGER') && <DeletedQuotations />}
       <Notice tone="info">The AI service keys live only on the server. This browser app never holds them.</Notice>
     </div>
   )

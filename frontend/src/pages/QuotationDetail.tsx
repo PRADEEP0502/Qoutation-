@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, CheckCircle2, Download, FileImage, FileWarning, Merge, Plus, RotateCw, Save, Scale, Trash2, TriangleAlert, XCircle, ZoomIn, ZoomOut } from 'lucide-react'
 import { api, downloadFile, useAuthBlob, useLoad, type FieldMetaEntry, type Item, type MergedPage, type Quotation, type QuotationUpdate } from '@/services/api'
 import MergeDialog from '@/components/MergeDialog'
+import DeleteDialog from '@/components/DeleteDialog'
+import { useAuth } from '@/auth'
 import { Async, DOC_TYPES, DocTypeBadge, Notice, PageHeader, StatusBadge, docTypeLabel } from '@/components/ui'
 import { cn, download, fmtDate, toCsv } from '@/lib/format'
 
@@ -66,6 +68,8 @@ export default function QuotationDetail() {
   const [zoom, setZoom] = useState(1)
   const [showDoc, setShowDoc] = useState(false) // phones: the original page is collapsed until asked for
   const [merging, setMerging] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const { can } = useAuth()
   const [viewPage, setViewPage] = useState<number | null>(null) // which page image is shown (merged quotations have several)
 
   useEffect(() => {
@@ -181,6 +185,7 @@ export default function QuotationDetail() {
           <StatusBadge status={q.status} />
           {rows[0]?.itemName && <Link to={`/rates?item=${encodeURIComponent(rows[0].itemName)}`} className="btn-ghost"><Scale size={16} /> Rate history</Link>}
           <button className="btn-ghost" onClick={exportCsv}><Download size={16} /> CSV</button>
+          {can('ADMIN', 'MANAGER') && <button className="btn-ghost text-red-600 hover:border-red-500/40" onClick={() => setDeleting(true)}><Trash2 size={16} /> Delete</button>}
         </>} />
 
       {msg && <div className="mb-4"><Notice tone={msg.tone === 'ok' ? 'info' : 'warn'}>{msg.text}</Notice></div>}
@@ -311,6 +316,7 @@ export default function QuotationDetail() {
           </section>
         </div>
       </div>
+      {deleting && <DeleteDialog q={q} onClose={() => setDeleting(false)} onDeleted={() => { if (window.history.length > 1) nav(-1); else nav('/') }} />}
       {merging && <MergeDialog target={q} onClose={() => setMerging(false)} onMerged={m => {
         setMerging(false); setViewPage(null)
         setMsg({ tone: 'ok', text: `Merged. This quotation now has ${m.items.length} items. Check it against every page, then approve.` })

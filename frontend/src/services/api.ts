@@ -3,15 +3,26 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 
 export const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? ''
 
+// Kept in localStorage so a login survives closing the tab or the browser; it ends on Sign out or when the
+// server-side token expires (JWT_TTL). A token left in sessionStorage by an older build is moved over once.
 const TOKEN_KEY = 'jpm.token'
 export const tokenStore = {
-  get: () => sessionStorage.getItem(TOKEN_KEY),
-  set: (t: string) => sessionStorage.setItem(TOKEN_KEY, t),
-  clear: () => sessionStorage.removeItem(TOKEN_KEY),
+  get: () => {
+    const old = sessionStorage.getItem(TOKEN_KEY)
+    if (old) { localStorage.setItem(TOKEN_KEY, old); sessionStorage.removeItem(TOKEN_KEY) }
+    return localStorage.getItem(TOKEN_KEY)
+  },
+  set: (t: string) => localStorage.setItem(TOKEN_KEY, t),
+  clear: () => { localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY) },
 }
 
 let onUnauthorized: () => void = () => undefined
 export const setUnauthorizedHandler = (fn: () => void) => { onUnauthorized = fn }
+
+export interface DeletedQuotation {
+  id: number; docType: string; status: string; supplierName: string | null; quotationNo: string | null; quotationDate: string | null
+  grandTotal: number | null; bookNumber: string; pageNumber: number; deletedBy: string | null; deletedAt: string | null; reason: string | null
+}
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public fieldErrors?: Record<string, string>) { super(message) }
@@ -169,6 +180,9 @@ export const api = {
     json<Quotation>(`/api/quotations/${id}${qs({ draft })}`, { method: 'PUT', body: JSON.stringify(b) }),
   approve: (id: number, note?: string) => json<Quotation>(`/api/quotations/${id}/approve`, { method: 'POST', body: JSON.stringify({ note }) }),
   reject: (id: number, note?: string) => json<Quotation>(`/api/quotations/${id}/reject`, { method: 'POST', body: JSON.stringify({ note }) }),
+  deleteQuotation: (id: number, note?: string) => json<void>(`/api/quotations/${id}`, { method: 'DELETE', body: JSON.stringify({ note }) }),
+  deletedQuotations: () => json<DeletedQuotation[]>('/api/quotations/deleted'),
+  restoreQuotation: (id: number) => json<Quotation>(`/api/quotations/${id}/restore`, { method: 'POST' }),
   /** Appends quotation `sourceId` (e.g. another page of the same quotation) to `id`; the source is kept as rejected. */
   merge: (id: number, sourceId: number, version: number) =>
     json<Quotation>(`/api/quotations/${id}/merge`, { method: 'POST', body: JSON.stringify({ sourceId, version }) }),
