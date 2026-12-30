@@ -70,6 +70,7 @@ export default function QuotationDetail() {
   const [merging, setMerging] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const { can } = useAuth()
+  const canDelete = can('ADMIN', 'MANAGER')
   const [viewPage, setViewPage] = useState<number | null>(null) // which page image is shown (merged quotations have several)
 
   useEffect(() => {
@@ -185,7 +186,6 @@ export default function QuotationDetail() {
           <StatusBadge status={q.status} />
           {rows[0]?.itemName && <Link to={`/rates?item=${encodeURIComponent(rows[0].itemName)}`} className="btn-ghost"><Scale size={16} /> Rate history</Link>}
           <button className="btn-ghost" onClick={exportCsv}><Download size={16} /> CSV</button>
-          {can('ADMIN', 'MANAGER') && <button className="btn-ghost text-red-600 hover:border-red-500/40" onClick={() => setDeleting(true)}><Trash2 size={16} /> Delete</button>}
         </>} />
 
       {msg && <div className="mb-4"><Notice tone={msg.tone === 'ok' ? 'info' : 'warn'}>{msg.text}</Notice></div>}
@@ -299,12 +299,20 @@ export default function QuotationDetail() {
                 <button className="btn-ghost px-2 text-[13px] sm:px-4 sm:text-sm" disabled={!!busy || invalid.length > 0} onClick={saveDraft}><Save size={16} /> Save as Draft</button>
                 <button className="btn-ghost px-2 text-[13px] sm:px-4 sm:text-sm" disabled={!!busy} onClick={retryAi}><RotateCw size={16} /> Retry AI</button>
                 <button className="btn-ghost px-2 text-[13px] sm:px-4 sm:text-sm" disabled={!!busy} onClick={openMerge}><Merge size={16} /> Merge</button>
-                <button className="btn-ghost px-2 text-[13px] text-red-600 sm:ml-auto sm:px-4 sm:text-sm" disabled={!!busy} onClick={reject}><XCircle size={16} /> Reject</button>
+                <div className="contents sm:ml-auto sm:flex sm:gap-2">
+                  <button className="btn-ghost px-2 text-[13px] text-red-600 sm:px-4 sm:text-sm" disabled={!!busy} onClick={reject}><XCircle size={16} /> Reject</button>
+                  {canDelete && <button className="btn-ghost px-2 text-[13px] text-red-600 sm:px-4 sm:text-sm" disabled={!!busy} onClick={() => setDeleting(true)}><Trash2 size={16} /> Delete</button>}
+                </div>
               </div>
               {!pending && <p className="hidden text-xs text-mute sm:block">Editing a verified record sends it back to “Needs review” until it is approved again.</p>}
             </section>
           )}
-          {rejected && <Notice>This quotation was rejected. <button className="underline" onClick={() => nav('/review')}>Back to the review queue</button></Notice>}
+          {rejected && (
+            <div className="space-y-2">
+              <Notice>This quotation was rejected. <button className="underline" onClick={() => nav('/review')}>Back to the review queue</button></Notice>
+              {canDelete && <button className="btn-ghost text-red-600" onClick={() => setDeleting(true)}><Trash2 size={16} /> Delete</button>}
+            </div>
+          )}
 
           <section className="card p-5">
             <h2 className="mb-2 font-semibold text-ink">Verification log</h2>
