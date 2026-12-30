@@ -1,5 +1,5 @@
 /** Typed client for the Spring Boot API. The browser never talks to the AI service or Claude directly. */
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 export const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? ''
 
@@ -12,8 +12,8 @@ export const tokenStore = {
     if (old) { localStorage.setItem(TOKEN_KEY, old); sessionStorage.removeItem(TOKEN_KEY) }
     return localStorage.getItem(TOKEN_KEY)
   },
-  set: (t: string) => localStorage.setItem(TOKEN_KEY, t),
-  clear: () => { localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY) },
+  set: (t: string) => { clearReadCache(); localStorage.setItem(TOKEN_KEY, t) },
+  clear: () => { clearReadCache(); localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY) },
 }
 
 let onUnauthorized: () => void = () => undefined
@@ -89,9 +89,69 @@ async function raw(path: string, init: RequestInit = {}, retried = false): Promi
   return res
 }
 
+// ---------- read cache ----------
+// The server is far from the database, so every screen costs a round trip. Answers to GET requests are kept for the
+// session: a tab opened again shows what it showed last time at once, while a fresh copy is fetched in the background
+// and swapped in if it changed. Any change (save, approve, delete, upload...) empties the cache, so nothing stale lingers.
+const readCache = new Map<string, { data: unknown; at: number }>()
+const inflight = new Map<string, Promise<unknown>>()
+const cacheListeners = new Set<() => void>()
+const REVALIDATE_AFTER_MS = 2000
+let cacheGeneration = 0
+// progress of uploads being read by the AI changes by itself: always asked fresh
+const LIVE = ['/api/processing', '/api/documents']
+export function clearReadCache() { readCache.clear(); inflight.clear(); cacheGeneration++ }
+
+function fetchFresh<T>(path: string): Promise<T> {
+  let p = inflight.get(path)
+  if (!p) {
+    const gen = cacheGeneration
+    p = raw(path).then(async res => {
+      const data = res.status === 204 ? undefined : await res.json()
+      if (gen === cacheGeneration) readCache.set(path, { data, at: Date.now() })
+      return data
+    }).finally(() => { if (inflight.get(path) === p) inflight.delete(path) })
+    inflight.set(path, p)
+  }
+  return p as Promise<T>
+}
+
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await raw(path, init)
-  return (res.status === 204 ? undefined : await res.json()) as T
+  if ((init?.method ?? 'GET').toUpperCase() !== 'GET') {
+    try {
+      const res = await raw(path, init)
+      return (res.status === 204 ? undefined : await res.json()) as T
+    } finally {
+      if (!path.startsWith('/api/chat')) clearReadCache() // asking the assistant changes nothing
+    }
+  }
+  if (LIVE.some(prefix => path.startsWith(prefix))) {
+    const res = await raw(path, init)
+    return (res.status === 204 ? undefined : await res.json()) as T
+  }
+  const hit = readCache.get(path)
+  if (!hit) return fetchFresh<T>(path)
+  if (Date.now() - hit.at > REVALIDATE_AFTER_MS && !inflight.has(path)) {
+    const before = JSON.stringify(hit.data)
+    fetchFresh(path).then(d => { if (JSON.stringify(d) !== before) cacheListeners.forEach(l => l()) }).catch(() => undefined)
+  }
+  return hit.data as T
+}
+
+/** Loads the main tabs' data in the background after sign-in, so the first visit to each tab is instant too. */
+export function prefetchMainTabs() {
+  const run = () => {
+    const calls: (() => Promise<unknown>)[] = [
+      () => api.dashboard(), () => api.quotations({ status: 'NEEDS_REVIEW', page: 0, size: 20 }), () => api.categories(),
+      () => api.books(), () => api.supplierSummary(), () => api.reportTypes().then(t => (t[0] ? api.report(t[0]) : null)), () => api.itemNames(undefined), () => api.allQuotations(),
+    ]
+    // a few at a time, so they never hold up what the person clicks next
+    let i = 0
+    const next = (): Promise<void> => (i < calls.length ? calls[i++]().catch(() => undefined).then(next) : Promise.resolve())
+    void Promise.all([next(), next(), next()])
+  }
+  const idle = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback
+  if (idle) idle(run, { timeout: 1500 }); else setTimeout(run, 300)
 }
 
 const qs = (o: Record<string, string | number | boolean | null | undefined>) => {
@@ -250,9 +310,14 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]): { data: T | n
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [tick, setTick] = useState(0)
+  const lastKey = useRef<string | null>(null)
+  // a newer copy arrived in the read cache: read it again (from the cache, so no extra request)
+  useEffect(() => { const l = () => setTick(t => t + 1); cacheListeners.add(l); return () => { cacheListeners.delete(l) } }, [])
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
+    const key = JSON.stringify(deps)
+    // the skeleton only shows for a different question; a refresh keeps what is on screen until the new copy is in
+    if (key !== lastKey.current) { setLoading(true); lastKey.current = key }
     fn().then(d => { if (!cancelled) { setData(d); setError(null) } })
       .catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : String(e)) })
       .finally(() => { if (!cancelled) setLoading(false) })

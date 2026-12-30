@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, BookOpen, Layers, Upload, Search, TrendingUp, Scale, FileBarChart, Settings,
@@ -8,6 +8,7 @@ import { cn } from '@/lib/format'
 import { useAuth } from '@/auth'
 import { ThemeToggle } from '@/theme'
 import ChatAssistant from '@/components/ChatAssistant'
+import { prefetchMainTabs } from '@/services/api'
 
 const nav = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -98,6 +99,7 @@ function BottomNav({ onMore }: { onMore: () => void }) {
 
 export default function Layout(): ReactNode {
   const [open, setOpen] = useState(false)
+  useEffect(() => { prefetchMainTabs() }, []) // signed in: warm up the other tabs
   const [q, setQ] = useState('')
   const navigate = useNavigate()
   const loc = useLocation()
