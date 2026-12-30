@@ -47,6 +47,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     ResponseEntity<?> denied(AccessDeniedException e) { return body(HttpStatus.FORBIDDEN, "Not allowed."); }
 
+    /** The web app is newer than this server (it calls an action the server does not have yet). */
+    @ExceptionHandler({org.springframework.web.HttpRequestMethodNotSupportedException.class,
+            org.springframework.web.servlet.resource.NoResourceFoundException.class})
+    ResponseEntity<?> notHere(Exception e) {
+        log.warn("Request for an action this server version does not have: {}", e.getMessage());
+        return body(HttpStatus.NOT_FOUND, "This action is not available on the server yet. The server needs the latest update.");
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<?> other(Exception e) {
         log.error("Unhandled error", e);

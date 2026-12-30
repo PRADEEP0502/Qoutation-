@@ -517,5 +517,8 @@ class ApiIntegrationTest {
         mvc.perform(auth(post("/api/quotations/" + id + "/restore"), adminToken)).andExpect(status().isBadRequest());
         assertThat(json(mvc.perform(auth(get("/api/dashboard"), adminToken)).andReturn()).get("totalQuotations").asLong()).isEqualTo(total);
         mvc.perform(auth(delete("/api/quotations/999999"), adminToken)).andExpect(status().isNotFound());
+        // an action this server does not have (an older server behind a newer web app) says so instead of "unexpected error"
+        assertThat(json(mvc.perform(auth(patch("/api/quotations/" + id), adminToken)).andExpect(status().isNotFound()).andReturn())
+                .get("message").asText()).contains("needs the latest update");
     }
 }
